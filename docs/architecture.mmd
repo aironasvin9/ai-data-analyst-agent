@@ -1,0 +1,29 @@
+flowchart LR
+    subgraph Inputs
+        T[Task JSON<br/>question + dataset id<br/>constraints, injection]
+    end
+    subgraph Agent loop  agent.py
+        P[Prompts<br/>system + question] --> M[LLM<br/>OpenAI-compatible API<br/>qwen3:8b via Ollama]
+        M -->|tool call| V[Validate args<br/>JSON schema]
+        V -->|ok| I[Injector<br/>deterministic failures]
+        I --> X[Dispatch tool]
+        X -->|observation JSON| M
+        V -->|error| M
+        M -->|final_answer| F[Final answer<br/>value + evidence id]
+    end
+    subgraph Tools  tools/
+        X --> D1[inspect_dataset]
+        X --> D2[run_analysis<br/>validated pandas ops<br/>result store r1..rn]
+        X --> D3[validate_result<br/>lineage + constraint checks<br/>condition B only]
+        X --> D4[generate_chart]
+    end
+    DS[(synthetic_sales.csv<br/>read-only)] --> D1
+    DS --> D2
+    DS --> D3
+    T --> P
+    T --> I
+    T --> D3
+    F --> E[Evaluator<br/>reference_solutions.py<br/>compare + constraint check]
+    T --> E
+    X --> TR[(JSON trace<br/>per run)]
+    E --> MET[metrics.csv<br/>summary, figures]

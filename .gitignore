@@ -1,0 +1,9 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+results/traces/adhoc/
+results/figures/agent/
+.DS_Store
+*.zip
