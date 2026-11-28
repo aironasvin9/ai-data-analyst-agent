@@ -26,7 +26,14 @@ VERIFICATION_NOTE = """
 Verification: before final_answer, call validate_result with the result id you will answer from and the value you intend to report. If it returns issues, fix the analysis as the suggestions say (re-run the needed steps), then validate again. Only answer when validation passes or you have addressed every issue you can."""
 
 
+CLOSED_BOOK = """You are a data analyst. You will be asked one analytical question about an e-commerce order dataset that you cannot access: there are no analysis tools, only final_answer. The dataset has columns order_id, customer_id, order_date, country, category, product_id, quantity, unit_price, status, comment; about 30,000 order lines from October 2024 to December 2025 across 10 European countries and 6 product categories (Clothing, Shoes, Accessories, Home, Electronics, Books).
+
+Answer with your best estimate by calling final_answer exactly once: put only the requested value in `value` (a number, a name, or a comma-separated list) and say in `explanation` that it is an estimate without data access. Do not refuse; a best guess is required."""
+
+
 def system_prompt(condition: str) -> str:
+    if condition == "Z":
+        return CLOSED_BOOK
     return SYSTEM + (VERIFICATION_NOTE if condition == "B" else "")
 
 

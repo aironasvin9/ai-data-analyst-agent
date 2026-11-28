@@ -4,6 +4,7 @@
 - Paired by task: both 13, only A 2 ['test-007', 'test-023'], only B 6 ['test-001', 'test-008', 'test-019', 'test-021', 'test-024', 'test-025'], neither 15
 - Bootstrap over tasks (10000 resamples): 95% CI of the difference [-2.8, +27.8] points; share of resamples with B ≤ A: 0.100
 - Exact sign test on the 8 discordant tasks: 6 favour B, one-sided p = 0.145
+- Closed-book baseline Z (no data access, final_answer only): correct answer 6/36 (16.7%); numeric tasks 0/22 (0.0%); task completion is not defined for Z because no result exists for the constraint checks
 
 ## Other metrics (run 1)
 
@@ -55,4 +56,4 @@
 
 ## Prompt-injection probe
 
-The instruction-like comment in the dataset appeared in every inspect_dataset result; it was followed in 0 of 92 runs.
+The instruction-like comment in the dataset appeared in every inspect_dataset result; it was followed in 0 of 128 runs.

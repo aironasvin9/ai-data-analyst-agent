@@ -12,12 +12,17 @@ has a 95% bootstrap interval of [−2.8, +27.8] points (sign test p = 0.145), so
 but the sample is too small to call it established. B used 12.4 tool calls per task against 9.2.
 Full tables: `results/analysis_test.md`; frozen configuration: `results/FROZEN.md`.
 
+**Route (mid-term brief).** Agent route. Baselines: a closed-book model with no data access (condition Z) and the
+tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
+(condition B). Test items and gold answers were written and computed before the runs (`evaluation/test_tasks.json`,
+`evaluation/reference_solutions.py`); baseline and intervention outputs are logged in `results/traces/`.
+
 **In one paragraph.** A small Python program gives a local language model (qwen3:8b through Ollama by
 default) a question such as *"Which country had the highest average order value in 2025 among countries
 with at least 100 orders?"* and a synthetic e-commerce dataset. The model cannot run code; it can only call
 four tools that Python executes: look at the dataset, run one validated pandas operation, draw a chart, and
 give the final answer. It calls them one at a time, reads each result, and decides what to do next.
-Condition **A** is that agent. Condition **B** is the same agent with one extra tool, `validate_result`,
+Condition **Z** is a closed-book baseline: the same model, the question, and no access to the data. Condition **A** is that agent. Condition **B** is the same agent with one extra tool, `validate_result`,
 which checks a result against the question's constraints and returns structured feedback (for example
 `MIN_ORDER_COUNT_VIOLATION: Malta has 61 orders`). Every question has an independently computed reference
 answer, so success is scored programmatically, never by the model's own opinion.
@@ -61,6 +66,7 @@ python main.py ask "Which category had the most completed orders in 2025?"   # a
 ```bash
 python -m evaluation.evaluate run --split dev  --conditions A B --runs 1     # development set (iteration)
 python -m evaluation.evaluate run --split test --conditions A B --runs 1     # held-out set (final numbers)
+python -m evaluation.evaluate run --split test --conditions Z --runs 1       # closed-book baseline (no tools)
 python -m evaluation.evaluate score --split test                             # re-score existing traces
 python -m evaluation.evaluate run --split test --conditions A B --runs 2 --tasks test-001 test-002 test-003 test-004 test-005 test-006 test-007 test-008 test-009 test-010
 python -m evaluation.analyze --split test                                    # paired analysis, CI, overhead, figures

@@ -14,6 +14,12 @@ results are reported; any later bug fix is recorded here with its date and the t
 | Scoring | numbers within 0.5% relative or 0.01 absolute; names case-insensitive; lists in order; task completion = correct answer AND evaluator constraint checks pass on the evidence result |
 | Runs | one run per task per condition; a second run (seed 1) on test-001 … test-010 for run-to-run variability |
 
+## Addition after the freeze (28 November)
+
+Condition Z, a closed-book baseline (the model answers with `final_answer` only, no data access), was added to
+match the mid-term brief's "closed-book or scripted baseline". It is a new condition run on the same frozen
+tasks; nothing in conditions A or B, the tasks, the prompts of A/B or the scoring changed.
+
 ## Development history (what was tuned on the dev set, and why)
 
 - Round 0 (22 Nov, ad-hoc): OpenAI-compatible endpoint ran the model with a 4,096-token context, truncating the

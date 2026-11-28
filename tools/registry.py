@@ -73,8 +73,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     },
 }
 
+CLOSED_BOOK_TOOLS = ["final_answer"]  # condition Z: no access to the data at all (mid-term "closed-book" baseline)
 BASELINE_TOOLS = ["inspect_dataset", "run_analysis", "generate_chart", "final_answer"]
 SELF_CORRECTING_TOOLS = ["inspect_dataset", "run_analysis", "validate_result", "generate_chart", "final_answer"]
+TOOLS_BY_CONDITION = {"Z": CLOSED_BOOK_TOOLS, "A": BASELINE_TOOLS, "B": SELF_CORRECTING_TOOLS}
 
 
 def tool_definitions(names: list[str]) -> list[dict]:
@@ -158,7 +160,7 @@ class Toolbox:
         self.run_id = run_id
         self.store = ResultStore()
         self.injector = injector
-        self.tool_names = SELF_CORRECTING_TOOLS if condition == "B" else BASELINE_TOOLS
+        self.tool_names = TOOLS_BY_CONDITION.get(condition, BASELINE_TOOLS)
         self.calls = 0
         self.invalid_calls = 0
         self.final: dict | None = None

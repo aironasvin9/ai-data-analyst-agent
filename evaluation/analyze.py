@@ -65,6 +65,14 @@ def analyze(split: str, n_boot: int = 10000, seed: int = 1) -> str:
     p = sum(comb(m, i) for i in range(k, m + 1)) / 2 ** m if m else float("nan")
     out.append(f"- Exact sign test on the {m} discordant tasks: {k} favour B, one-sided p = {p:.3f}\n")
 
+    Z = {r["task_id"]: r for r in r1 if r["condition"] == "Z"}
+    if Z:
+        zt = [t for t in tasks if t in Z]
+        zc = sum(tb(Z[t]["correct"]) for t in zt)
+        zn = sum(tb(Z[t]["correct"]) for t in zt if Z[t]["answer_type"] == "number"); zd = sum(Z[t]["answer_type"] == "number" for t in zt)
+        out.append(f"- Closed-book baseline Z (no data access, final_answer only): correct answer {rate(zc, len(zt))}; numeric tasks {rate(zn, zd)}; "
+                   "task completion is not defined for Z because no result exists for the constraint checks\n")
+
     # other metrics
     out.append("\n## Other metrics (run 1)\n\n| Metric | A | B |\n| --- | --- | --- |\n")
     def both_rate(key, pred, denom_pred=lambda r: True):

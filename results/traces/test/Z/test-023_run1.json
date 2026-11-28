@@ -1,0 +1,66 @@
+{
+ "run_id": "test-Z-test-023-run1",
+ "task_id": "test-023",
+ "condition": "Z",
+ "model": "qwen3:8b",
+ "prompt_version": "v3",
+ "seed": 0,
+ "started_at": "2026-11-28T15:30:14",
+ "limits": {
+  "max_tool_calls": 20,
+  "max_model_turns": 24,
+  "max_retries": 3,
+  "max_total_tokens": 400000,
+  "max_seconds": 900.0,
+  "max_identical_failures": 3,
+  "max_nudges": 2
+ },
+ "steps": [
+  {
+   "turn": 1,
+   "assistant_text": "",
+   "tool_call": {
+    "name": "final_answer",
+    "arguments": {
+     "value": "0",
+     "explanation": "It is an estimate that the dataset contains no exact duplicate rows, as no data access was available to verify this."
+    }
+   },
+   "ok": true,
+   "error_code": null,
+   "observation": {
+    "status": "recorded",
+    "value": "0"
+   },
+   "latency_ms": 1218,
+   "prompt_tokens": 404,
+   "completion_tokens": 49
+  }
+ ],
+ "stop_reason": "final_answer",
+ "final": {
+  "value": "0",
+  "explanation": "It is an estimate that the dataset contains no exact duplicate rows, as no data access was available to verify this.",
+  "evidence_result_id": null
+ },
+ "final_text": "",
+ "injection_events": [],
+ "evaluation_checks": {
+  "result_id": null,
+  "constraint_issues": [],
+  "constraints_satisfied": true,
+  "evaluated": false
+ },
+ "totals": {
+  "model_turns": 1,
+  "tool_calls": 1,
+  "invalid_calls": 0,
+  "failed_calls": 0,
+  "prompt_tokens": 404,
+  "completion_tokens": 49,
+  "estimated_cost_eur": 0.0,
+  "wall_seconds": 1.22,
+  "result_ids": []
+ },
+ "error": null
+}
