@@ -1,13 +1,13 @@
-tier,condition,runs,task_completion,mean_tool_calls
-basic,A,16,12/16 (75.0%),7.38
-basic,B,16,14/16 (87.5%),9.62
-basic,Z,8,0/8 (0.0%),1.0
-multi_step,A,14,0/14 (0.0%),13.71
-multi_step,B,14,1/14 (7.1%),18.36
-multi_step,Z,12,0/12 (0.0%),1.0
-data_quality,A,8,3/8 (37.5%),6.75
-data_quality,B,8,5/8 (62.5%),9.5
-data_quality,Z,8,0/8 (0.0%),1.0
-recovery,A,8,6/8 (75.0%),7.62
-recovery,B,8,6/8 (75.0%),9.62
-recovery,Z,8,0/8 (0.0%),1.0
+tier,condition,runs,task_completion,answer_correct,mean_tool_calls
+basic,A,16,12/16 (75.0%),12/16 (75.0%),7.38
+basic,B,16,14/16 (87.5%),14/16 (87.5%),9.62
+basic,Z,8,n/a,1/8 (12.5%),1.0
+multi_step,A,14,0/14 (0.0%),1/14 (7.1%),13.71
+multi_step,B,14,1/14 (7.1%),1/14 (7.1%),18.36
+multi_step,Z,12,n/a,1/12 (8.3%),1.0
+data_quality,A,8,3/8 (37.5%),6/8 (75.0%),6.75
+data_quality,B,8,5/8 (62.5%),6/8 (75.0%),9.5
+data_quality,Z,8,n/a,1/8 (12.5%),1.0
+recovery,A,8,6/8 (75.0%),6/8 (75.0%),7.62
+recovery,B,8,6/8 (75.0%),6/8 (75.0%),9.62
+recovery,Z,8,n/a,3/8 (37.5%),1.0

@@ -144,7 +144,8 @@ def summarise(rows: list[dict]) -> list[dict]:
         calls = sum(r["tool_calls"] for r in rs)
         out.append({
             "condition": cond, "runs": n,
-            "task_completion": _rate(sum(r["success"] for r in rs), n),
+            # completion = correct AND constraint checks on the cited result; undefined for the closed-book condition
+            "task_completion": "n/a (no result to check)" if cond == "Z" else _rate(sum(r["success"] for r in rs), n),
             "answer_correct": _rate(sum(r["correct"] for r in rs), n),
             "numerical_accuracy": _rate(sum(r["correct"] for r in numeric), len(numeric)),
             "constraint_satisfaction": _rate(sum(r["constraints_satisfied"] for r in cons), len(cons)),
@@ -166,7 +167,9 @@ def by_tier(rows: list[dict]) -> list[dict]:
         for cond in sorted({r["condition"] for r in rows}):
             rs = [r for r in rows if r["condition"] == cond and r["tier"] == tier]
             if rs:
-                out.append({"tier": tier, "condition": cond, "runs": len(rs), "task_completion": _rate(sum(r["success"] for r in rs), len(rs)),
+                out.append({"tier": tier, "condition": cond, "runs": len(rs),
+                            "task_completion": "n/a" if cond == "Z" else _rate(sum(r["success"] for r in rs), len(rs)),
+                            "answer_correct": _rate(sum(r["correct"] for r in rs), len(rs)),
                             "mean_tool_calls": round(sum(r["tool_calls"] for r in rs) / len(rs), 2)})
     return out
 

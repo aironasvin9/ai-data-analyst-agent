@@ -1,4 +1,4 @@
 condition,runs,task_completion,answer_correct,numerical_accuracy,constraint_satisfaction,error_recovery,answered,invalid_action_rate,mean_tool_calls,mean_prompt_tokens,mean_completion_tokens,mean_wall_seconds,total_cost_eur
 A,46,21/46 (45.7%),25/46 (54.3%),18/28 (64.3%),24/45 (53.3%),8/8 (100.0%),32/46 (69.6%),36/425 (8.5%),9.24,54839,478,46.3,0.0
 B,46,26/46 (56.5%),27/46 (58.7%),18/28 (64.3%),32/45 (71.1%),8/8 (100.0%),28/46 (60.9%),48/564 (8.5%),12.26,82993,603,41.1,0.0
-Z,36,0/36 (0.0%),6/36 (16.7%),0/22 (0.0%),n/a,n/a,36/36 (100.0%),0/36 (0.0%),1.0,419,70,1.8,0.0
+Z,36,n/a (no result to check),6/36 (16.7%),0/22 (0.0%),n/a,n/a,36/36 (100.0%),0/36 (0.0%),1.0,419,70,1.8,0.0
