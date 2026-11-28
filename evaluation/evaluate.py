@@ -109,8 +109,12 @@ def run_split(split: str, conditions: list[str], runs: int, llm_factory, task_fi
                     status = "ran"
                 row = score_trace(t, trace)
                 scored.append(row)
-                print(f"[{done}/{total}] {cond} {t['id']} run{k}: {status:6s} success={row['success']} answer={row['answer']!r} "
-                      f"expected={row['expected']!r} calls={row['tool_calls']} stop={row['stop_reason']}", file=sys.stderr, flush=True)
+                # "completed" = correct answer AND constraint checks pass on the cited result;
+                # condition Z never produces a result, so completion is not defined there.
+                completed = "n/a" if cond == "Z" else row["success"]
+                print(f"[{done}/{total}] {cond} {t['id']} run{k}: {status:6s} correct={row['correct']} completed={completed} "
+                      f"answer={row['answer']!r} expected={row['expected']!r} calls={row['tool_calls']} stop={row['stop_reason']}",
+                      file=sys.stderr, flush=True)
     return scored
 
 
