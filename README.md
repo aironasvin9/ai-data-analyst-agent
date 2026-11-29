@@ -6,11 +6,18 @@ Repository: https://github.com/aironasvin9/ai-data-analyst-agent
 **Research question.** Does an explicit verification-and-correction mechanism improve the task completion
 rate and numerical accuracy of an LLM agent that answers multi-step analytical questions about a dataset?
 
-**Result (held-out set, 36 tasks, qwen3:8b).** The self-correcting agent (B) completed 19/36 tasks (52.8%)
-against 15/36 (41.7%) for the baseline (A); constraint satisfaction 25/35 vs 18/35. The difference of +11.1 points
-has a 95% bootstrap interval of [−2.8, +27.8] points (sign test p = 0.145), so the direction favours verification
-but the sample is too small to call it established. B used 12.4 tool calls per task against 9.2.
-Full tables: `results/analysis_test.md`; frozen configuration: `results/FROZEN.md`.
+**Result (held-out set, 36 tasks, qwen3:8b).** On the metric that does not depend on the validator, a correct
+final answer, the two agents are nearly identical: baseline A 19/36, self-correcting B 20/36 (closed-book Z: 6/36,
+no numeric task right). The difference lies in whether the answer was computed under the question's conditions:
+constraint satisfaction rises from 18/35 to 25/35, and task completion (correct *and* compliant) from 15/36 (41.7%)
+to 19/36 (52.8%), +11.1 points with a 95% bootstrap interval of [−2.8, +27.8] (sign test p = 0.145). Two of the eight
+discordant tasks are harness rather than reasoning failures (A's test-025: Ollama aborted generation; B's test-023:
+the model wrote the final answer as text instead of a call); without them the figures are 14/34 vs 18/34. The constraint
+checks used for scoring are the same code B can call during a run, so completion favours B by construction and the
+independent number is the correct-answer rate. Costs and failures: B used 12.4 tool calls per task against 9.2 and 85k
+prompt tokens against 53k; numerical accuracy fell slightly (14/22 → 13/22) because B more often ran out of tool calls
+instead of answering (10 runs vs 5; 21 vs 25 runs reached `final_answer`); both conditions failed the multi-step tier
+almost completely (0/12 and 1/12). Full tables: `results/analysis_test.md`; frozen configuration: `results/FROZEN.md`.
 
 **Route (mid-term brief).** Agent route. Baselines: a closed-book model with no data access (condition Z) and the
 tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
@@ -79,6 +86,21 @@ reused), `results/metrics_<split>.csv` (one row per run), `results/summary_<spli
 
 Development tasks are used to fix prompts and tool design. Test tasks are run once at the end and are not
 used for tuning.
+
+**What "held-out" means here, and what the test set does not represent.** The test tasks share question shapes
+with the development tasks and vary their parameters (month, quarter, country vs category, thresholds); for example
+test-001 is dev-001 for a different month and test-009/010 are variants of dev-004. The prompt, the error hints and
+the `METRIC_MISMATCH` check were all added in response to dev-set failures. The test result therefore measures
+generalisation across parameters of known question shapes on one synthetic dataset with one model. It says nothing
+about new question shapes, other datasets or schemas, other models, or questions whose constraints are not written
+down in advance.
+
+**The validator is a partial oracle.** It reads `task["constraints"]`, the structured mirror of the question, so it
+knows the period, status set, metric and minimum-count rule without having to infer them, and its
+`MIN_ORDER_COUNT_VIOLATION` message names the offending groups with their counts (a sub-result). It still never
+computes the requested aggregate, but part of B's gain is the validator knowing the question's structure better than
+the model does. For an ad-hoc question (`main.py ask`, `constraints={}`) it checks only result integrity and that the
+claimed value is in the result.
 
 ## The tools
 
