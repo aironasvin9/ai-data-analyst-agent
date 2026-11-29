@@ -23,6 +23,8 @@ almost completely (0/12 and 1/12). Full tables: `results/analysis_test.md`; froz
 tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
 (condition B). Test items and gold answers were written and computed before the runs (`evaluation/test_tasks.json`,
 `evaluation/reference_solutions.py`); baseline and intervention outputs are logged in `results/traces/`.
+The mid-term report is `report/midterm/midterm_report.pdf` (LaTeX source alongside). Known gap against the
+family brief, to be closed in the final project: the test set has no unanswerable or underspecified tasks yet.
 
 **In one paragraph.** A small Python program gives a local language model (qwen3:8b through Ollama by
 default) a question such as *"Which country had the highest average order value in 2025 among countries
@@ -177,6 +179,7 @@ evaluation/              dev_tasks.json, test_tasks.json, reference_solutions.py
 results/                 traces/, metrics_*.csv, summary_*.csv, analysis_*.md, FROZEN.md, figures/
 tests/                   pytest suite (mock model; no API needed)
 docs/                    architecture diagram
+report/midterm/          mid-term report (main.tex, references.bib, midterm_report.pdf)
 ```
 
 ## Reproducibility notes

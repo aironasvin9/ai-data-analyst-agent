@@ -5,5 +5,10 @@ __pycache__/
 .pytest_cache/
 results/traces/adhoc/
 results/figures/agent/
-.DS_Store
-*.zip
+report/**/*.aux
+report/**/*.log
+report/**/*.bbl
+report/**/*.blg
+report/**/*.out
+report/**/*.fls
+report/**/*.fdb_latexmk

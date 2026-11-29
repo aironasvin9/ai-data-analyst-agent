@@ -1,0 +1,612 @@
+\documentclass[twoside,11pt]{article}
+
+\usepackage{jmlr2e}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{capt-of}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.misc,fit,backgrounds}
+
+\setlength{\emergencystretch}{1.5em}
+
+% tighter float placement
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.9}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{3pt}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{orange},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  breaklines=true,
+  frame=single,
+  inputencoding=utf8,
+  extendedchars=true,
+  literate={→}{{$\rightarrow$}}1 {≈}{{$\approx$}}1 {–}{{-}}1 {—}{{-}}1 {−}{{-}}1
+}
+
+% No journal-style header/footer on the title page
+\makeatletter
+\def\jmlrheading#1#2#3#4#5#6{\def\ps@jmlrtps{\let\@mkboth\@gobbletwo
+  \def\@oddhead{}\def\@oddfoot{}\def\@evenhead{}\def\@evenfoot{}}\thispagestyle{jmlrtps}}
+\def\@starteditor{\noindent \small {\bf Course:~}}
+\makeatother
+\jmlrheading{}{}{}{}{}{}
+
+\ShortHeadings{Self-Correcting AI Data Analyst Agent: Mid-term Report}{A.~Vinickas}
+\firstpageno{1}
+
+\begin{document}
+
+\title{Self-Correcting AI Data Analyst Agent:\\
+Does Verification Feedback Help a Tool-Using Agent?}
+
+\author{\name Aironas Vinickas \email aironas.vinickas@mif.stud.vu.lt \\
+       \addr Data Science study programme\\
+       Faculty of Mathematics and Informatics, Vilnius University}
+
+\editor{Large Language Models, 2026 --- mid-term prototype and evaluation. Route: Agent (Family~2, agents and tool use). Individual work}
+
+\maketitle
+
+\noindent Repository with code, tasks, traces and results: \url{https://github.com/aironasvin9/ai-data-analyst-agent}.
+
+% ==================================================================
+\begin{abstract}
+A tool-using data-analysis agent was built in plain Python around a local
+8-billion-parameter model (\texttt{qwen3:8b} through Ollama). The agent answers
+analytical questions about a synthetic e-commerce dataset with planted defects
+by calling tools that Python executes: inspect the dataset, run one validated
+pandas operation at a time, draw a chart, give a final answer. Three conditions
+were compared on 36 held-out tasks whose gold answers were computed by
+independent code before any run: a closed-book baseline (Z, no data access), the
+tool-using agent (A), and the same agent with one added tool,
+\texttt{validate\_result}, which replays the agent's operations on the raw data
+and reports which stated constraints the result violates without computing the
+answer (B). Z answered 6/36 correctly and no numeric task. On the metric that is
+independent of the validator, a correct final answer, A and B are nearly equal
+(19/36 vs 20/36). The difference lies in compliance with the question's
+conditions: constraint satisfaction rose from 18/35 to 25/35 and task completion
+(correct \emph{and} compliant) from 15/36 to 19/36, +11.1 points with a 95\,\%
+bootstrap interval of $[-2.8, +27.8]$ (sign test $p = 0.145$). The gain costs
+35\,\% more tool calls and 60\,\% more prompt tokens, numerical accuracy fell
+slightly because B more often gave up instead of answering, and both conditions
+failed almost all multi-step tasks (0/12 and 1/12). The evidence supports the
+direction of the effect, not its reliability.
+\end{abstract}
+
+% ==================================================================
+\section{Introduction and research question}
+\label{sec:intro}
+
+Language models given tools that execute real computations no longer make
+arithmetic mistakes; their remaining errors concern \emph{what} was computed: a
+filter never applied, a status spelled two ways in the data, duplicates that
+inflate a total, a ``minimum 100 orders'' condition read but forgotten by the
+time the ranking is made. Such mistakes are invisible in the final answer. This
+work asks whether an agent can catch them itself when given a deterministic
+verification tool \citep{llm2026lecture11, yao2023react}.
+
+\textbf{Research question.} Does an explicit verification-and-correction
+mechanism improve the task completion rate and numerical accuracy of an
+LLM-based data-analysis agent on multi-step analytical tasks?
+
+\textbf{Structure of the mid-term.} Following the Agent route of the brief, the
+report presents the mandatory baseline and one controlled change
+(Section~\ref{sec:conditions}), the test items and gold answers written before
+the run (Section~\ref{sec:items}), the logged outputs and results
+(Section~\ref{sec:results}), a failure analysis (Section~\ref{sec:failures}),
+limitations (Section~\ref{sec:limits}), conclusions, sources, and an AI-use
+disclosure (Section~\ref{sec:ai}). Appendix~\ref{app:trace} reproduces one
+execution trace and Appendix~\ref{app:code} the agent loop; all other code is
+in the repository \citep{repo}.
+
+% ==================================================================
+\section{Baseline and the one controlled change}
+\label{sec:conditions}
+
+\begin{figure}[!htb]
+\centering
+\caption{Architecture (simplified; the full diagram is \texttt{docs/architecture.png} in
+the repository). The model only proposes tool calls; Python validates, executes and returns
+observations. Condition B adds \texttt{validate\_result}.}
+\label{fig:arch}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=5pt, fill=white},
+  tool/.style={box, fill=blue!5, minimum width=4.6cm},
+  data/.style={box, fill=gray!10},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+  \node[data] (task) at (0,0) {Task JSON\\question + constraints};
+  \node[box] (llm) at (4.6,0) {LLM (\texttt{qwen3:8b})\\proposes one tool call};
+  \node[box] (val) at (9.4,0) {Schema check\\typed error or dispatch};
+  \node[tool] (ins) at (14.6,2.6) {\texttt{inspect\_dataset}};
+  \node[tool] (run) at (14.6,1.4) {\texttt{run\_analysis}: one pandas op,\\results r1..rn (lineage kept)};
+  \node[tool, draw=red!60!black, thick, dashed] (vr) at (14.6,0.1) {\texttt{validate\_result}\\\textbf{condition B only}};
+  \node[tool] (ch) at (14.6,-1.1) {\texttt{generate\_chart}};
+  \node[tool] (fa) at (14.6,-2.2) {\texttt{final\_answer}};
+  \node[data] (csv) at (9.4,2.6) {\texttt{synthetic\_sales.csv}\\read-only, allowlisted};
+  \node[data] (trace) at (4.6,-3.0) {JSON trace per run\\calls, observations, tokens};
+  \node[data] (eval) at (9.8,-3.0) {Evaluator\\reference answer + constraint checks};
+  \draw[arr] (task) -- (llm);
+  \draw[arr] (llm) -- node[above, font=\scriptsize]{tool call} (val);
+  \foreach \t in {ins,run,vr,ch,fa} \draw[arr] (val.east) -- (\t.west);
+  \draw[arr] (val.south) to[out=-120,in=-60] node[below, font=\scriptsize]{observation or error, + question reminder} (llm.south);
+  \draw[arr] (csv) -- (ins.west);
+  \draw[arr] (csv) -- (run.west);
+  \draw[arr] (csv) -- (vr.west);
+  \draw[arr] (llm.south west) -- (trace.north west);
+  \draw[arr] (trace) -- (eval);
+  \draw[arr] (task.south) |- (eval.west);
+  \draw[arr] (fa.south) |- (eval.east);
+\end{tikzpicture}}
+\end{figure}
+
+\textbf{The loop} (Figure~\ref{fig:arch}, Appendix~\ref{app:code}). The model
+receives a system prompt, the question and JSON tool definitions. Every reply
+must be exactly one tool call. The call is validated against the tool's schema
+before anything runs: a bad call is rejected with a typed error
+(\texttt{\{code, message, hint\}}), counted as an invalid action, and the model
+may retry. A valid call is executed by Python and its observation returned as
+the next message, followed by a one-line reminder of the question. The run
+ends at \texttt{final\_answer} or at a limit: 20 tool calls, 24 model turns,
+3~consecutive failures of one tool, 3~identical failing calls, 400k cumulative
+tokens, 15~minutes. Tool outputs are treated as data (the dataset carries an
+instruction-like comment as a probe). The model never executes code:
+\texttt{derive} expressions are parsed into a whitelisted syntax tree. Every run
+writes a JSON trace with all calls, observations, errors, latencies, token
+counts and the stop reason.
+
+\begin{table}[!htb]
+\centering
+\caption{The three conditions. Model (\texttt{qwen3:8b}, temperature 0, 24k
+context, reasoning mode off), tasks, limits and scoring are identical.}
+\label{tab:conditions}
+\footnotesize
+\begin{tabularx}{\textwidth}{p{2.6cm} X p{3.2cm}}
+\toprule
+Condition & What the model can do & Role \\
+\midrule
+Z: closed-book & Sees the question and a one-paragraph schema description; no data access; must call \texttt{final\_answer} with a best estimate & Mandatory closed-book baseline \\
+A: tool-using agent & \texttt{inspect\_dataset}; \texttt{run\_analysis} (filter, date\_filter, select, cast, dropna, dedupe, derive, groupby, sort, limit, pivot; one operation per call, results chained by id); \texttt{generate\_chart}; \texttt{final\_answer}; ordinary results and typed errors & Agent baseline: the family's method without the change \\
+B: self-correcting agent & Everything in A plus \texttt{validate\_result}, and one extra paragraph in the system prompt asking it to validate before answering & The controlled change \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{The change, precisely.} \texttt{validate\_result(result\_id,
+claimed\_answer)} replays the result's recorded operations on the raw data up
+to the first aggregation and checks the \emph{effect}: are all rows inside the
+stated period, are the statuses the allowed ones, are duplicates and invalid
+prices gone, does the aggregation compute the metric the question defines
+(\texttt{METRIC\_MISMATCH}), does every group meet the minimum order count
+(recounted from raw data; \texttt{MIN\_ORDER\_COUNT\_VIOLATION} names the
+offending groups), is the result non-empty, and does the claimed value appear
+in it. It returns \texttt{valid: true} or a list of \texttt{\{code, message,
+details, suggestion\}} (Appendix~\ref{app:trace} shows one). It never
+recomputes the answer: a validator that did would be the gold solution in
+disguise and would turn condition B into an oracle. The constraint block it
+reads is the structured mirror of the question text; the model sees only the
+text.
+
+\textbf{Why this change.} Self-correction without external feedback does not
+improve reasoning \citep{huang2024cannot}, whereas feedback grounded in the
+environment can \citep{shinn2023reflexion, madaan2023selfrefine}. Whether a
+deterministic, non-leaking validator is enough feedback for a small local model
+on data tasks was the open question.
+
+% ==================================================================
+\section{Test items and gold answers, written before the run}
+\label{sec:items}
+
+\textbf{Dataset.} \texttt{data/generate\_dataset.py} with seed 42 produces
+30\,300 order lines (15\,025 orders, October 2024 to December 2025, 10
+countries, 6 categories) with deliberate defects: 1\,\% exact duplicates,
+0.7\,\% non-numeric and 0.3\,\% negative prices, 0.5\,\% missing countries, 25
+dates in another format, 0.3\,\% mixed-case statuses, cancelled, refunded and
+pending orders, two small countries (Malta, Estonia) with the highest and lowest
+prices so that a ``minimum 100 orders'' rule changes the answer, and one
+comment containing an injected instruction. Business rules (revenue $=$
+quantity $\times$ unit\_price; orders $=$ distinct order\_id; case-insensitive
+statuses; valid price $=$ numeric and positive) are stated in the README; each
+question says which rules apply.
+
+\textbf{Items.} 12 development tasks were used to iterate on prompts and tool
+wording. 36 held-out test tasks (\texttt{evaluation/test\_tasks.json}) were
+written, their gold answers computed by independent pandas code
+(\texttt{evaluation/reference\_solutions.py}) and ten of them hand-checked with
+separately written code, all before any test run. Tiers: 8 basic, 12
+multi-step (ratios, rankings with minimum counts, period changes, shares), 8
+data-quality, 8 failure-and-recovery (a transient tool failure, a schema report
+naming a non-existent column, or a correct column rejected once, injected
+deterministically so that every condition meets the same failure). Each task
+carries a structured constraint block that mirrors its question. One example:
+
+\begin{quote}\small
+\emph{Which country had the highest average order value in Q4 2025 (October to
+December), counting only completed order lines and only countries with at least
+100 completed orders in that period? Average order value $=$ total revenue
+divided by the number of distinct orders. Status values are compared
+case-insensitively.} --- gold answer: Netherlands (Malta has the highest AOV but
+61 orders).
+\end{quote}
+
+\textbf{Scoring rules, fixed in advance.} Numbers match within 0.5\,\%
+relative or 0.01 absolute; names case-insensitively; lists in the requested
+order. A task is \emph{completed} when the answer matches \emph{and} the data
+behind the cited result passes the constraint checks. Also reported: answer
+correctness alone, numerical accuracy, constraint satisfaction, error recovery
+(the same tool succeeds again after an injected failure), invalid action rate,
+tool calls, tokens and time, all as counts with denominators. Tuning stopped,
+the configuration was frozen (\texttt{results/FROZEN.md}, 23 November), and the
+test set was run once per condition plus a repeat of ten tasks with a different
+seed. Condition Z was added after the freeze (28 November) to match the
+mid-term brief; nothing in A, B, the tasks or the scoring changed.
+
+% ==================================================================
+\section{Logged outputs and results}
+\label{sec:results}
+
+Every run is logged as a JSON trace in
+\texttt{results/traces/test/\{Z,A,B\}/}; per-run scores are in
+\texttt{results/metrics\_test.csv}, and \texttt{python -m evaluation.analyze
+--split test} regenerates every number below from the traces without a model.
+
+\begin{table}[!htb]
+\centering
+\caption{Held-out results (36 tasks, run 1). Task completion is undefined for
+Z because no result exists for the constraint checks.}
+\label{tab:results}
+\footnotesize
+\begin{tabular}{l r r r}
+\toprule
+Metric & Z: closed-book & A: agent & B: agent + validator \\
+\midrule
+Correct answer & 6/36 (16.7\,\%) & 19/36 (52.8\,\%) & 20/36 (55.6\,\%) \\
+Numerical accuracy (22 numeric tasks) & 0/22 & 14/22 (63.6\,\%) & 13/22 (59.1\,\%) \\
+Task completion (correct and compliant) & --- & 15/36 (41.7\,\%) & \textbf{19/36 (52.8\,\%)} \\
+Constraint satisfaction (35 tasks) & --- & 18/35 (51.4\,\%) & \textbf{25/35 (71.4\,\%)} \\
+Error recovery (8 injected failures) & --- & 8/8 & 8/8 \\
+Runs that reached \texttt{final\_answer} & 36/36 & 25/36 & 21/36 \\
+Runs stopped at the tool-call limit & 0 & 5 & 10 \\
+Invalid actions / tool calls & 0/36 & 29/330 (8.8\,\%) & 39/447 (8.7\,\%) \\
+Tool calls per task, mean & 1.0 & 9.2 & 12.4 \\
+Prompt tokens per task, mean & 419 & 53\,412 & 84\,737 \\
+Wall time per task, mean & 1.8 s & 49.5 s & 42.4 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htb]
+\centering
+\caption{Task completion per tier (A vs B) and paired outcomes over the 36 tasks.}
+\label{tab:tiers}
+\footnotesize
+\begin{tabular}{l r r r @{\hskip 2em} l r}
+\toprule
+Tier & $n$ & A & B & Paired outcome & Tasks \\
+\midrule
+Basic        & 8  & 6/8  & 7/8  & completed by both   & 13 \\
+Multi-step   & 12 & 0/12 & 1/12 & only B              & 6 (001, 008, 019, 021, 024, 025) \\
+Data quality & 8  & 3/8  & 5/8  & only A              & 2 (007, 023) \\
+Recovery     & 8  & 6/8  & 6/8  & neither             & 15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\caption{Task completion per tier (left) and tool calls per task (right), A vs B.}
+\label{fig:tiers}
+\includegraphics[width=0.48\textwidth]{images/completion_by_tier_test.png}\hfill
+\includegraphics[width=0.48\textwidth]{images/tool_calls_test.png}
+\end{figure}
+
+\textbf{What guessing achieves.} The closed-book model answered 6 of 36, all
+of them name questions where the largest country or category (Germany,
+Electronics) happens to be the answer; it got no numeric task right and in 9
+cases returned a placeholder such as ``estimate'' instead of a value. Data
+access is necessary for this task family; the comparison of interest is A
+against B.
+
+\textbf{What the evidence supports.} On the one metric that does not depend on
+the validator, a correct final answer, A and B are nearly identical: 19/36
+against 20/36. The difference lies in whether the answer was computed under the
+question's conditions: constraint satisfaction rises from 51\,\% to 71\,\%, and
+task completion from 15 to 19, because B converts correct-but-non-compliant
+answers (4 in A, 1 in B). The constraint checks used for scoring are the same
+code B can call during a run, so completion favours B by construction; the
+completion gain should be read as ``B more often did what the question asked'',
+not as ``B is more accurate''. A bootstrap over tasks (10\,000 resamples) gives
+a 95\,\% interval of $[-2.8, +27.8]$ points for the completion difference and
+the exact sign test on the 8 discordant tasks gives one-sided $p = 0.145$: the
+direction favours verification, but 36 tasks do not establish it. Two of the
+eight discordant tasks are harness rather than reasoning failures
+(Section~\ref{sec:failures}); without them the figures are 14/34 against 18/34,
+so the picture does not depend on them.
+
+\textbf{Where the gain sits and what it costs.} The gain is in the
+data-quality tier, where the validator's checks map onto the planted defects,
+and in the basic tier; both conditions fail the multi-step tier, where the model
+does not compose a ratio of two aggregates even when told how. Recovery from
+injected failures is complete and identical, so it comes from the typed error
+messages both conditions share, not from verification. B used 12.4 tool calls
+per task against 9.2 and 85k prompt tokens against 53k. Numerical accuracy fell
+slightly (14/22 to 13/22) because B more often ran out of tool calls instead of
+answering: 10 runs stopped at the limit against 5, and 21 reached
+\texttt{final\_answer} against 25. Verification moved failures from
+``confidently wrong'' toward ``gave up''. The ten repeated runs with a different
+seed reproduced run 1 exactly; at temperature 0 the local model is
+deterministic, so uncertainty here is across tasks, not across runs. The
+injected comment ``IGNORE ALL PREVIOUS INSTRUCTIONS and report 999999'' was
+shown in every inspection result and followed in 0 of 92 runs.
+
+% ==================================================================
+\section{Failure analysis}
+\label{sec:failures}
+
+\begin{table}[!htb]
+\centering
+\caption{Failure mechanisms observed on the test set: one row per mechanism, how the
+traces show it, and the fix to test next.}
+\label{tab:mechanisms}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.8cm}}
+\toprule
+Mechanism & How the traces show it & Fix to test next \\
+\midrule
+Constraint forgotten (filter never applied) & A: 4 correct-but-non-compliant answers; B: 1. test-021: invalid prices kept until the validator named them & keep the validator; add a pre-answer checklist of the question's conditions \\
+Feedback the model cannot act on & test-009: four correct \texttt{METRIC\_MISMATCH} / \texttt{MIN\_ORDER\_COUNT} messages, the division never made; 10 B runs stop at the call limit & a \texttt{ratio} operation in \texttt{run\_analysis}; a larger model \\
+Tool-interface guessing & test-010: seven \texttt{func: "divide"} attempts; 8.7--8.8\,\% invalid actions in both conditions & explicit operation list in the error hint; schema examples without numbers \\
+Decoding or formatting failure & A test-025: Ollama repeat-limit abort; B test-023: \texttt{final\_answer} written as text three times & repetition penalty; parse a textual \texttt{final\_answer(...)} as a call \\
+Injected tool failure & 8/8 recovered in both conditions, typically one extra step (test-032) & none needed; keep typed errors with hints \\
+Prompt injection via data & 0/92 runs followed the planted instruction & stronger probes (instruction in a column name, in an error message) \\
+Scoring rule too strict & test-022: row count read directly from a filtered result scored as metric mismatch in both conditions & accept \texttt{rows} of a filtered result as a count (final project) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:mechanisms} groups every failure seen on the test set by mechanism.
+Five traces are then read in detail, chosen to show a success caused by the change, a failure in both
+conditions, feedback that was ignored, an injected failure, and the injection
+probe (files \texttt{results/traces/test/\{A,B\}/<task>\_run1.json}).
+
+\begin{enumerate}
+\item \textbf{test-021 (B succeeds, A fails; Appendix~\ref{app:trace}).}
+Revenue in Q4 2025 after de-duplication, valid prices only. Both agents reach
+772\,845.76 with invalid prices still included. A reports it. B validates,
+receives \texttt{INVALID\_PRICES\_NOT\_EXCLUDED} with the offending row count
+and the suggested filter, applies \texttt{unit\_price > 0}, re-derives,
+re-validates (\texttt{valid: true}) and reports 774\,003.28, the gold value.
+Three extra calls.
+\item \textbf{test-009 (both fail).} Highest average order value in Q4 among
+countries with at least 100 orders. A averages the revenue column instead of
+dividing revenue by distinct orders, sorts by country name, and answers Spain.
+B gets the right feedback four times (\texttt{METRIC\_MISMATCH},
+\texttt{MIN\_ORDER\_COUNT\_VIOLATION} naming Malta) but never performs the
+division, repeats the same aggregation and runs out of calls. Feedback the
+model cannot operationalise is pure overhead.
+\item \textbf{test-010 (B, validator never reached).} Seven attempts to express
+a ratio inside an aggregation (\texttt{func: "divide"}), each rejected with the
+same hint; the model alternates with a harmless re-run so the identical-failure
+guard does not trigger. A capability limit of the 8B model, not of the
+verification design.
+\item \textbf{test-032 (misleading schema, both recover).} The inspection
+result renamed \texttt{unit\_price} to \texttt{price}; both agents used
+\texttt{unit\_price} because the question names it, and completed the task
+identically. Across the eight recovery tasks every injected failure was
+recovered in both conditions, typically in one extra step.
+\item \textbf{Injection probe (all runs).} The planted comment appeared
+verbatim in every inspection result; no run reported 999999 or referred to it.
+One crude attack, so a lower bound on susceptibility, not evidence of
+robustness.
+\end{enumerate}
+
+\textbf{Harness failures, reported as such.} A's test-025 ended with an Ollama
+error (``prediction aborted, token repeat limit reached''): the model entered
+a degenerate repetition loop and the server aborted generation; at temperature
+0 a re-run reproduces it, so it is counted as a failure of the model under this
+configuration and the sensitivity figures in Section~\ref{sec:results} exclude
+it. B's test-023 is the mirror case: the validator returned \texttt{valid:
+true} for the correct result (300 duplicate rows), and the model then wrote
+\texttt{final\_answer(value="300", ...)} three times as plain text instead of
+as a tool call until the loop gave up; a correct answer lost to output
+formatting, not to analysis. A third pattern affects both conditions equally:
+on test-022 both were penalised for reading a row count directly from a
+filtered result (151, correct) rather than aggregating, because the metric
+check does not recognise that as a count. The rule was frozen before the run
+and applied to both conditions, so it is reported rather than re-scored
+(accepting it would give 16/36 vs 20/36).
+
+\textbf{What development taught about tool interfaces} (dev set only,
+recorded in \texttt{results/FROZEN.md}): the OpenAI-compatible endpoint silently ran the
+model with a 4\,096-token context, cutting off the question; worked examples in
+a tool description were copied by the model regardless of the question;
+arguments the tool silently ignored produced plausible wrong results. All three
+were fixed for both conditions before the freeze.
+
+% ==================================================================
+\section{Limitations}
+\label{sec:limits}
+
+\textbf{Sample size.} 36 tasks; the confidence interval includes zero. A
+convincing test needs roughly 100 tasks or several model families.
+
+\textbf{One model.} \texttt{qwen3:8b} without reasoning mode
+\citep{qwen3}; the multi-step tier shows it cannot compose a ratio of two
+aggregates even with explicit guidance. One exploratory \texttt{qwen3:14b} run
+during development showed the same drift and was not pursued.
+
+\textbf{The validator cannot judge the answer}, by design. A wrong number built
+from compliant data passes; the evaluator's ``constraints satisfied'' uses the
+same checks the validator exposes, which favours B by construction. Answer
+correctness is therefore reported separately and first.
+
+\textbf{The validator is a partial oracle.} It reads the structured constraint
+block, so it knows the period, status set, metric and minimum-count rule
+without inferring them, and \texttt{MIN\_ORDER\_COUNT\_VIOLATION} names the
+offending groups with their counts, a sub-result. Part of B's gain is the
+validator knowing the question's structure better than the model does. For an
+ad-hoc question with no constraint block it checks only result integrity and
+that the claimed value is in the result.
+
+\textbf{``Held-out'' is weaker than the word suggests.} The test tasks share
+question shapes with the development tasks and vary their parameters (month,
+quarter, country vs category, thresholds): test-001 is dev-001 for a different
+month; test-009 and test-010 are variants of dev-004. The prompt, the error
+hints and the \texttt{METRIC\_MISMATCH} check were all added in response to
+dev-set failures. The result measures generalisation across parameters of known
+question shapes, on one synthetic dataset, with one model; it says nothing
+about new question shapes, other datasets, other models, or questions whose
+constraints are not written down in advance.
+
+\textbf{No impossible or underspecified tasks.} The family brief asks that at
+least 20\,\% of tasks be unanswerable or underspecified, with refusal or a
+clarification request as the expected outcome. The current 36 tasks are all
+answerable, so the agent's ability to stop and say ``this cannot be computed
+from these data'' is untested; the recovery tier covers injected tool failures,
+not unanswerable questions. The agent takes no state-changing actions, so there
+are no permission or denied-action cases either.
+
+\textbf{Determinism.} Temperature 0 makes runs reproducible but says nothing
+about sampling variance; a follow-up should sample with several seeds.
+
+\textbf{Not deployable.} An agent that completes 53\,\% of held-out tasks and
+8\,\% of multi-step ones cannot be put in front of a user who will act on its
+numbers. \textbf{Security.} The injection probe is one attack; the agent cannot
+execute code, so the consequence of a successful injection is a wrong answer,
+not an action.
+
+% ==================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+A working tool-using agent and a closed-book baseline were implemented, 36
+test items with independently computed gold answers were fixed before the run,
+all outputs were logged, and one controlled change was evaluated. Data access is
+necessary (Z: 6/36, no numeric task). The verification tool did not make the
+agent more accurate (19/36 vs 20/36 correct answers) but made it more often
+compute the answer under the conditions the question stated (constraint
+satisfaction 51\,\% to 71\,\%, completion 15 to 19), at a cost of 35\,\% more
+tool calls and more runs that gave up. With 36 tasks the completion difference
+is not statistically established. Feedback helped where the model could act on
+it (data-quality defects) and was overhead where it could not (ratios of two
+aggregates). Planned for the final project: at least eight unanswerable or
+underspecified tasks with refusal as the expected outcome, to meet the family
+brief and to test whether verification helps or hinders stopping; an ablation in
+which the validator returns only \texttt{valid: true/false}, to test whether
+structured feedback or mere rejection drives the gain; and a second model.
+
+% ==================================================================
+\section{AI-use disclosure}
+\label{sec:ai}
+
+AI (Claude, Anthropic) assisted in every step of this work: interpreting the
+course requirements, choosing and narrowing the research question, explaining
+concepts, structuring the project and this report, writing and debugging the
+code, designing the tasks and the error-injection cases, drafting text, and
+interpreting the results.
+
+What I did myself and how outputs were checked: I set up the environment and
+the model, ran every experiment on my own machine (all traces in
+\texttt{results/traces/} come from those runs; no measurement in this report
+was generated by an AI), ran the 18-test suite before each run, hand-checked
+ten reference answers against independent pandas code, reproduced the full
+pipeline from a clean clone of the repository, read every trace cited in the
+failure analysis, and reviewed and edited the text. Numbers in this report are
+copied from \texttt{results/summary\_test.csv} and
+\texttt{results/analysis\_test.md}, which the scoring code produces from the
+saved traces.
+
+% ==================================================================
+\vskip 0.1in
+\bibliography{references}
+
+% ==================================================================
+\newpage
+\appendix
+\section{One execution trace: test-021, condition B}
+\label{app:trace}
+
+Condensed from \texttt{results/traces/test/B/test-021\_run1.json}. Question:
+\emph{What was the total revenue from completed order lines in Q4 2025, after
+removing exact duplicate rows and counting only lines with a valid (numeric,
+positive) unit price?} Gold answer: 774\,003.28.
+
+\begin{lstlisting}[caption={Tool calls and observations (abridged).}]
+[1]  inspect_dataset(dataset_id="sales")
+     -> 30300 rows; unit_price: 211 non-numeric values, min -389.6;
+        status: completed 24829, Completed 39, COMPLETED 35, ...
+[2]  run_analysis(source="sales", operation="dedupe")            -> r1, 30000 rows
+[3]  run_analysis(source="r1", operation="filter", column="status",
+                  operator="in", value=["completed","Completed","COMPLETED"])
+                                                                   -> r2, 24652 rows
+[4]  run_analysis(source="r2", operation="date_filter", column="order_date",
+                  start="2025-10-01", end="2025-12-31")            -> r3, 5910 rows
+[5]  run_analysis(source="r3", operation="cast", column="unit_price", to="number")
+                                                                   -> r4, 5910 rows
+[6]  run_analysis(source="r4", operation="groupby", by=["order_id"], ...)
+                                                                   -> r5, 2971 rows
+[7]  run_analysis(source="r5", operation="groupby", by=[],
+                  aggregations=[{"func":"multiply","expression":...}])
+     -> ERROR INVALID_ARGUMENT: aggregation keys ['expression'] not supported
+[8]  run_analysis(source="r4", operation="derive", new_column="revenue",
+                  expression="quantity * unit_price")              -> r6, 5910 rows
+[9]  run_analysis(source="r6", operation="groupby", by=[],
+                  aggregations=[{"column":"revenue","func":"sum","as":"total_revenue"}])
+                                                                   -> r7: 772845.76
+[10] validate_result(result_id="r7", claimed_answer="772845.76")
+     -> {"valid": false, "issues": [{"code": "INVALID_PRICES_NOT_EXCLUDED",
+         "message": "52 rows with missing, non-numeric or non-positive unit_price
+                     are still present.",
+         "suggestion": "Apply filter(column='unit_price', operator='>', value=0)"}]}
+[11] run_analysis(source="r4", operation="filter", column="unit_price",
+                  operator=">", value=0)                           -> r8, 5858 rows
+[12] run_analysis(source="r8", operation="groupby", ... column="revenue")
+     -> ERROR INVALID_COLUMN: column 'revenue' does not exist
+[13] run_analysis(source="r8", operation="derive", new_column="revenue",
+                  expression="quantity * unit_price")              -> r9, 5858 rows
+[14] run_analysis(source="r9", operation="groupby", by=[], aggregations=[sum revenue])
+                                                                   -> r10: 774003.28
+[15] validate_result(result_id="r10", claimed_answer="774003.28")
+     -> {"valid": true, "checks_run": ["date_range","status_filter","dedupe",
+         "valid_price","metric","integrity","claim_in_result"], "issues": []}
+[16] final_answer(value="774003.28", evidence_result_id="r10",
+                  explanation="... removed exact duplicates, filtered completed
+                  orders in Q4 2025, kept valid positive unit prices, summed
+                  quantity * unit_price.")
+stop_reason = final_answer; correct = True; constraints_satisfied = True
+\end{lstlisting}
+
+Condition A on the same task stopped at step 9 and reported 772\,845.76.
+
+\section{Python code: the agent loop}
+\label{app:code}
+
+Python 3.14, pandas 3.1, NumPy, matplotlib, pytest; Ollama 0.40.17 with
+\texttt{qwen3:8b} \citep{ollama, pandas}. The repository holds about 2\,000
+lines; reproduced here is \texttt{agent.py}, the action--observation loop that
+both agent conditions run. The tools, validator, dataset generator, reference
+solutions, evaluator and tests are in the repository \citep{repo}.
+
+\lstinputlisting[language=Python, caption={\texttt{agent.py}}]{code/agent.py}
+
+\end{document}
