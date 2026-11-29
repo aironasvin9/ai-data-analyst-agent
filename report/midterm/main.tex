@@ -62,7 +62,7 @@ Does Verification Feedback Help a Tool-Using Agent?}
        \addr Data Science study programme\\
        Faculty of Mathematics and Informatics, Vilnius University}
 
-\editor{Large Language Models, 2026 --- mid-term prototype and evaluation. Route: Agent (Family~2, agents and tool use). Individual work}
+\editor{Large Language Models, 2026 - mid-term prototype and evaluation. Route: Agent (Family~2, agents and tool use). Individual work}
 
 \maketitle
 
@@ -245,7 +245,7 @@ carries a structured constraint block that mirrors its question. One example:
 December), counting only completed order lines and only countries with at least
 100 completed orders in that period? Average order value $=$ total revenue
 divided by the number of distinct orders. Status values are compared
-case-insensitively.} --- gold answer: Netherlands (Malta has the highest AOV but
+case-insensitively.} - gold answer: Netherlands (Malta has the highest AOV but
 61 orders).
 \end{quote}
 
@@ -282,9 +282,9 @@ Metric & Z: closed-book & A: agent & B: agent + validator \\
 \midrule
 Correct answer & 6/36 (16.7\,\%) & 19/36 (52.8\,\%) & 20/36 (55.6\,\%) \\
 Numerical accuracy (22 numeric tasks) & 0/22 & 14/22 (63.6\,\%) & 13/22 (59.1\,\%) \\
-Task completion (correct and compliant) & --- & 15/36 (41.7\,\%) & \textbf{19/36 (52.8\,\%)} \\
-Constraint satisfaction (35 tasks) & --- & 18/35 (51.4\,\%) & \textbf{25/35 (71.4\,\%)} \\
-Error recovery (8 injected failures) & --- & 8/8 & 8/8 \\
+Task completion (correct and compliant) & - & 15/36 (41.7\,\%) & \textbf{19/36 (52.8\,\%)} \\
+Constraint satisfaction (35 tasks) & - & 18/35 (51.4\,\%) & \textbf{25/35 (71.4\,\%)} \\
+Error recovery (8 injected failures) & - & 8/8 & 8/8 \\
 Runs that reached \texttt{final\_answer} & 36/36 & 25/36 & 21/36 \\
 Runs stopped at the tool-call limit & 0 & 5 & 10 \\
 Invalid actions / tool calls & 0/36 & 29/330 (8.8\,\%) & 39/447 (8.7\,\%) \\
@@ -375,7 +375,7 @@ Mechanism & How the traces show it & Fix to test next \\
 \midrule
 Constraint forgotten (filter never applied) & A: 4 correct-but-non-compliant answers; B: 1. test-021: invalid prices kept until the validator named them & keep the validator; add a pre-answer checklist of the question's conditions \\
 Feedback the model cannot act on & test-009: four correct \texttt{METRIC\_MISMATCH} / \texttt{MIN\_ORDER\_COUNT} messages, the division never made; 10 B runs stop at the call limit & a \texttt{ratio} operation in \texttt{run\_analysis}; a larger model \\
-Tool-interface guessing & test-010: seven \texttt{func: "divide"} attempts; 8.7--8.8\,\% invalid actions in both conditions & explicit operation list in the error hint; schema examples without numbers \\
+Tool-interface guessing & test-010: seven \texttt{func: "divide"} attempts; 8.7-8.8\,\% invalid actions in both conditions & explicit operation list in the error hint; schema examples without numbers \\
 Decoding or formatting failure & A test-025: Ollama repeat-limit abort; B test-023: \texttt{final\_answer} written as text three times & repetition penalty; parse a textual \texttt{final\_answer(...)} as a call \\
 Injected tool failure & 8/8 recovered in both conditions, typically one extra step (test-032) & none needed; keep typed errors with hints \\
 Prompt injection via data & 0/92 runs followed the planted instruction & stronger probes (instruction in a column name, in an error message) \\
@@ -519,7 +519,7 @@ structured feedback or mere rejection drives the gain; and a second model.
 \section{AI-use disclosure}
 \label{sec:ai}
 
-AI (Claude, Anthropic) assisted in every step of this work: interpreting the
+AI (Claude, Anthropic) assisted in every step of this work: assisting with interpretation of the
 course requirements, choosing and narrowing the research question, explaining
 concepts, structuring the project and this report, writing and debugging the
 code, designing the tasks and the error-injection cases, drafting text, and
@@ -603,7 +603,7 @@ Condition A on the same task stopped at step 9 and reported 772\,845.76.
 
 Python 3.14, pandas 3.1, NumPy, matplotlib, pytest; Ollama 0.40.17 with
 \texttt{qwen3:8b} \citep{ollama, pandas}. The repository holds about 2\,000
-lines; reproduced here is \texttt{agent.py}, the action--observation loop that
+lines; reproduced here is \texttt{agent.py}, the action-observation loop that
 both agent conditions run. The tools, validator, dataset generator, reference
 solutions, evaluator and tests are in the repository \citep{repo}.
 
