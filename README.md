@@ -1,28 +1,41 @@
 # Self-Correcting AI Data Analyst Agent
 
 Course project, Large Language Models 2026 — Family 2 (agents and tool use).
+Repository: https://github.com/aironasvin9/ai-data-analyst-agent
 
 **Research question.** Does an explicit verification-and-correction mechanism improve the task completion
 rate and numerical accuracy of an LLM agent that answers multi-step analytical questions about a dataset?
 
-**Result (held-out set, 36 tasks, qwen3:8b).** On the metric that does not depend on the validator, a correct
-final answer, the two agents are nearly identical: baseline A 19/36, self-correcting B 20/36 (closed-book Z: 6/36,
-no numeric task right). The difference lies in whether the answer was computed under the question's conditions:
-constraint satisfaction rises from 18/35 to 25/35, and task completion (correct *and* compliant) from 15/36 (41.7%)
-to 19/36 (52.8%), +11.1 points with a 95% bootstrap interval of [−2.8, +27.8] (sign test p = 0.145). Two of the eight
-discordant tasks are harness rather than reasoning failures (A's test-025: Ollama aborted generation; B's test-023:
-the model wrote the final answer as text instead of a call); without them the figures are 14/34 vs 18/34. The constraint
-checks used for scoring are the same code B can call during a run, so completion favours B by construction and the
-independent number is the correct-answer rate. Costs and failures: B used 12.4 tool calls per task against 9.2 and 85k
-prompt tokens against 53k; numerical accuracy fell slightly (14/22 → 13/22) because B more often ran out of tool calls
-instead of answering (10 runs vs 5; 21 vs 25 runs reached `final_answer`); both conditions failed the multi-step tier
-almost completely (0/12 and 1/12). Full tables: `results/analysis_test.md`; frozen configuration: `results/FROZEN.md`.
+**Result (held-out set, 36 tasks, qwen3:8b, run 1).**
+
+| Metric | Z: closed-book | A: agent | B: agent + validator |
+| --- | ---: | ---: | ---: |
+| Correct answer | 6/36 (16.7%) | 19/36 (52.8%) | 20/36 (55.6%) |
+| Numerical accuracy (22 numeric tasks) | 0/22 | 14/22 (63.6%) | 13/22 (59.1%) |
+| Constraint satisfaction (35 tasks) | — | 18/35 (51.4%) | **25/35 (71.4%)** |
+| Task completion (correct *and* compliant) | n/a | 15/36 (41.7%) | **19/36 (52.8%)** |
+| Multi-step tier completed | — | 0/12 | 1/12 |
+| Runs stopped at the tool-call limit | 0 | 5 | 10 |
+| Tool calls / prompt tokens per task | 1 / 419 | 9.2 / 53k | 12.4 / 85k |
+
+On the metric that does not depend on the validator, a correct final answer, A and B are nearly identical. The
+difference is whether the answer was computed under the question's conditions: constraint satisfaction rises
+from 51% to 71% and task completion from 15 to 19 (+11.1 points, 95% bootstrap interval [−2.8, +27.8], sign
+test p = 0.145). Two of the eight discordant tasks are harness rather than reasoning failures (A's test-025:
+Ollama aborted generation; B's test-023: the final answer written as text, not a call); without them the figures
+are 14/34 vs 18/34. The constraint checks used for scoring are the same code B can call during a run, so
+completion favours B by construction; the independent number is the correct-answer rate. B costs 35% more tool
+calls and 60% more prompt tokens, gives up more often instead of guessing (numerical accuracy 14/22 → 13/22), and
+both conditions fail the multi-step tier. The closed-book model shows what guessing achieves: six name answers
+where the largest group happens to be right, no numeric task. Full tables: `results/analysis_test.md`; frozen
+configuration: `results/FROZEN.md`.
 
 **Route (mid-term brief).** Agent route. Baselines: a closed-book model with no data access (condition Z) and the
 tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
 (condition B). Test items and gold answers were written and computed before the runs (`evaluation/test_tasks.json`,
 `evaluation/reference_solutions.py`); baseline and intervention outputs are logged in `results/traces/`.
-The mid-term report is `report/midterm/midterm_report.pdf` (LaTeX source alongside). Known gap against the
+The mid-term report is `report/midterm/midterm_report.pdf` (LaTeX source alongside); its section 8 is the AI-use
+disclosure (AI assisted every step; all runs, checks and the review of the text were done by the author). Known gap against the
 family brief, to be closed in the final project: the test set has no unanswerable or underspecified tasks yet.
 
 **In one paragraph.** A small Python program gives a local language model (qwen3:8b through Ollama by
@@ -170,7 +183,7 @@ The question is repeated after every tool result so it does not fade behind long
 main.py                  CLI: check | ask | task | reference
 agent.py                 action-observation loop, limits, JSON trace
 llm.py                   native Ollama client (default), OpenAI-compatible client, and the scripted MockLLM for tests
-prompts.py               system prompt (A) and the verification note added for B
+prompts.py               system prompt (A), the verification note added for B, the closed-book prompt (Z)
 config.py                settings from .env
 tools/                   common.py (errors, dataset allowlist, result store), inspect.py, analyze.py, validate.py, visualize.py, registry.py (schemas, validation, dispatch)
 data/                    generate_dataset.py, synthetic_sales.csv
