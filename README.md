@@ -1,7 +1,6 @@
 # Self-Correcting AI Data Analyst Agent
 
 Course project, Large Language Models 2026 — Family 2 (agents and tool use).
-Repository: https://github.com/aironasvin9/ai-data-analyst-agent
 
 **Research question.** Does an explicit verification-and-correction mechanism improve the task completion
 rate and numerical accuracy of an LLM agent that answers multi-step analytical questions about a dataset?
