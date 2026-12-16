@@ -116,3 +116,27 @@ def test_dataset_is_read_only_copy():
     df = load_dataset("sales")
     df["order_id"] = "x"
     assert (load_dataset("sales")["order_id"] != "x").all()
+
+
+def test_inspect_reports_date_range():
+    from tools.common import ResultStore
+    from tools.inspect import inspect_dataset
+    out = inspect_dataset(ResultStore(), "sales")
+    col = next(c for c in out["columns"] if c["name"] == "order_date")
+    assert col["date_range"]["min"] == "2024-10-01" and col["date_range"]["max"] == "2025-12-31"
+
+
+def test_condition_V_strips_validator_feedback():
+    from tools.registry import Toolbox
+    from tests.conftest import load_dev_task
+    task = load_dev_task("dev-001")
+    boxes = {c: Toolbox(task, c, run_id=f"v-{c}") for c in ("B", "V")}
+    for box in boxes.values():
+        box.call("run_analysis", {"source": "sales", "operation": "derive", "new_column": "revenue", "expression": "quantity * unit_price"})
+        box.call("run_analysis", {"source": "r1", "operation": "groupby", "by": [], "aggregations": [{"column": "revenue", "func": "sum", "as": "total"}]})
+    full = boxes["B"].call("validate_result", {"result_id": "r2", "claimed_answer": "1"})
+    bare = boxes["V"].call("validate_result", {"result_id": "r2", "claimed_answer": "1"})
+    assert full["valid"] is False and full["issues"]
+    assert bare == {"valid": False}
+    desc = next(d for d in boxes["V"].definitions() if d["function"]["name"] == "validate_result")["function"]["description"]
+    assert "codes" not in desc and "valid=false" in desc

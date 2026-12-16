@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from config import settings
 from evaluation.error_injection import Injector
-from llm import LLMError, Reply
+from llm import LLMError, Reply, ToolCall
 from prompts import PROMPT_VERSION, system_prompt, user_prompt
 from tools.common import ToolError
 from tools.registry import Toolbox
@@ -25,6 +26,7 @@ class Limits:
     max_seconds: float = settings.max_seconds
     max_identical_failures: int = 3                  # the same failing call (name + args) this many times -> stop
     max_nudges: int = 2                              # text replies without a tool call that get a "call a tool" reminder
+    parse_text_final_answer: bool = True             # harness v2: a reply that WRITES final_answer(...) as text is parsed as the call
 
 
 @dataclass
@@ -51,6 +53,7 @@ class Trace:
     started_at: str
     limits: dict
     steps: list[Step] = field(default_factory=list)
+    temperature: float = 0.0
     stop_reason: str = ""
     final: dict | None = None
     final_text: str = ""
@@ -95,6 +98,20 @@ def evaluation_checks(box: Toolbox) -> dict:
     return {"result_id": rid, "constraint_issues": cons, "all_issues": issues, "constraints_satisfied": not cons, "evaluated": True}
 
 
+_TEXT_FINAL = re.compile(r"final_answer\s*\((.*)\)\s*$", re.DOTALL)
+_KV = re.compile(r"""(value|explanation|evidence_result_id)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')""", re.DOTALL)
+
+
+def parse_text_final_answer(text: str) -> dict | None:
+    """If a text reply is exactly a written-out final_answer(value=..., explanation=..., evidence_result_id=...) call,
+    return its arguments; otherwise None. Only `final_answer` is parsed: other tools need validated JSON arguments."""
+    m = _TEXT_FINAL.search(text.strip())
+    if not m:
+        return None
+    args = {k: q[1:-1] for k, q in _KV.findall(m.group(1))}
+    return args if "value" in args else None
+
+
 def _fingerprint(name: str, args: Any) -> str:
     return hashlib.sha1(f"{name}:{json.dumps(args, sort_keys=True, default=str)}".encode()).hexdigest()
 
@@ -105,7 +122,9 @@ def run_task(task: dict, condition: str, llm, run_id: str, limits: Limits | None
     injector = Injector(task.get("injection"))
     box = Toolbox(task, condition, run_id, injector)
     trace = Trace(run_id=run_id, task_id=task["id"], condition=condition, model=llm.name, prompt_version=PROMPT_VERSION,
-                  seed=seed, started_at=time.strftime("%Y-%m-%dT%H:%M:%S"), limits=asdict(limits))
+                  seed=seed, temperature=float(getattr(llm, "temperature", 0.0)), started_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  limits=asdict(limits))
+    text_final_answers = 0
     messages = [{"role": "system", "content": system_prompt(condition)}, {"role": "user", "content": user_prompt(task)}]
     tools = box.definitions()
     t0 = time.perf_counter()
@@ -125,6 +144,11 @@ def run_task(task: dict, condition: str, llm, run_id: str, limits: Limits | None
             stop = "llm_error"
             break
         tokens += reply.prompt_tokens + reply.completion_tokens
+        if not reply.tool_calls and limits.parse_text_final_answer:
+            parsed = parse_text_final_answer(reply.content)
+            if parsed:  # the model wrote the call as text (seen in the mid-term, B test-023); treat it as the call it meant
+                reply.tool_calls = [ToolCall(id=f"text-{turn}", name="final_answer", arguments=parsed)]
+                text_final_answers += 1
         if not reply.tool_calls:
             diag = None if reply.content.strip() else {"empty_reply_raw_message": reply.raw_message}
             trace.steps.append(Step(turn, reply.content, None, True, None, diag, reply.latency_ms, reply.prompt_tokens, reply.completion_tokens))
@@ -191,6 +215,7 @@ def run_task(task: dict, condition: str, llm, run_id: str, limits: Limits | None
     pt = sum(s.prompt_tokens for s in trace.steps)
     ct = sum(s.completion_tokens for s in trace.steps)
     trace.totals = {"model_turns": len(trace.steps), "tool_calls": box.calls, "invalid_calls": box.invalid_calls,
+                    "text_final_answers": text_final_answers,
                     "failed_calls": sum(1 for s in trace.steps if s.tool_call and not s.ok),
                     "prompt_tokens": pt, "completion_tokens": ct,
                     "estimated_cost_eur": round((pt * settings.cost_per_m_input + ct * settings.cost_per_m_output) / 1e6, 6),

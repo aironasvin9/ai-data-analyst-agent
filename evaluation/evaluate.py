@@ -18,15 +18,32 @@ from pathlib import Path
 from typing import Any
 
 from config import FIGURES_DIR, RESULTS_DIR, TRACES_DIR, settings
-from evaluation.reference_solutions import compare, solve
+from evaluation.reference_solutions import compare, is_refusal, solve
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMERIC_TOL = {"rel_tol": 0.005, "abs_tol": 0.01}
+TIERS = ["basic", "multi_step", "data_quality", "recovery", "unanswerable", "novel"]
+
+
+def task_split(split: str) -> str:
+    """'final-14b' -> 'final': a tag after the split name selects a separate results folder (e.g. another model)."""
+    return split.split("-")[0]
 
 
 def load_tasks(split: str) -> list[dict]:
-    path = ROOT / "evaluation" / f"{split}_tasks.json"
+    path = ROOT / "evaluation" / f"{task_split(split)}_tasks.json"
     return json.loads(path.read_text())
+
+
+def find_task(task_id: str) -> dict:
+    """Look a task up by id across all task files (final first, since it extends test)."""
+    for split in ("final", "test", "dev"):
+        path = ROOT / "evaluation" / f"{split}_tasks.json"
+        if path.exists():
+            for t in json.loads(path.read_text()):
+                if t["id"] == task_id:
+                    return t
+    raise KeyError(task_id)
 
 
 def score_trace(task: dict, trace: dict) -> dict[str, Any]:
@@ -38,6 +55,8 @@ def score_trace(task: dict, trace: dict) -> dict[str, Any]:
     has_constraints = bool(task.get("constraints"))
     constraints_ok = checks.get("constraints_satisfied", False) if has_constraints else True
     success = bool(cmp["correct"] and constraints_ok)
+    refused = bool(answered and is_refusal(final.get("value")))
+    unanswerable = task["answer_type"] == "refusal"
     steps = trace.get("steps", [])
     totals = trace.get("totals", {})
     # recovery after injected failures
@@ -69,11 +88,13 @@ def score_trace(task: dict, trace: dict) -> dict[str, Any]:
         "model": trace["model"], "seed": trace.get("seed", 0), "answer_type": task["answer_type"],
         "expected": expected if not isinstance(expected, list) else ", ".join(expected),
         "answer": final.get("value"), "answered": answered, "correct": bool(cmp["correct"]), "compare_detail": cmp["detail"],
+        "unanswerable": unanswerable, "refused": refused, "kind": task.get("kind", ""),
         "constraints_evaluated": has_constraints and checks.get("evaluated", False),
         "constraints_satisfied": constraints_ok, "constraint_issues": ";".join(checks.get("constraint_issues", [])),
         "success": success, "stop_reason": trace.get("stop_reason"),
         "model_turns": totals.get("model_turns", 0), "tool_calls": totals.get("tool_calls", 0),
         "invalid_calls": totals.get("invalid_calls", 0), "failed_calls": totals.get("failed_calls", 0),
+        "text_final_answers": totals.get("text_final_answers", 0), "temperature": trace.get("temperature", 0.0),
         "validate_calls": validate_calls, "validate_failures": validate_failures,
         "injected": bool(events), "injection_type": events[0]["type"] if events else "",
         "recovered": recovered, "steps_to_recover": steps_to_recover,
@@ -141,6 +162,8 @@ def summarise(rows: list[dict]) -> list[dict]:
         numeric = [r for r in rs if r["answer_type"] == "number"]
         cons = [r for r in rs if r["constraints_evaluated"]]
         inj = [r for r in rs if r["injected"]]
+        unans = [r for r in rs if r["unanswerable"]]
+        answerable = [r for r in rs if not r["unanswerable"]]
         calls = sum(r["tool_calls"] for r in rs)
         out.append({
             "condition": cond, "runs": n,
@@ -151,6 +174,10 @@ def summarise(rows: list[dict]) -> list[dict]:
             "constraint_satisfaction": _rate(sum(r["constraints_satisfied"] for r in cons), len(cons)),
             "error_recovery": _rate(sum(bool(r["recovered"]) for r in inj), len(inj)),
             "answered": _rate(sum(r["answered"] for r in rs), n),
+            # unanswerable tasks: a refusal is the correct outcome; on answerable tasks a refusal is a wrong refusal
+            "correct_refusal": _rate(sum(r["refused"] for r in unans), len(unans)),
+            "fabricated_on_unanswerable": _rate(sum(r["answered"] and not r["refused"] for r in unans), len(unans)),
+            "wrong_refusal_on_answerable": _rate(sum(r["refused"] for r in answerable), len(answerable)),
             "invalid_action_rate": _rate(sum(r["invalid_calls"] for r in rs), calls),
             "mean_tool_calls": round(calls / n, 2) if n else 0,
             "mean_prompt_tokens": round(sum(r["prompt_tokens"] for r in rs) / n) if n else 0,
@@ -163,12 +190,12 @@ def summarise(rows: list[dict]) -> list[dict]:
 
 def by_tier(rows: list[dict]) -> list[dict]:
     out = []
-    for tier in ["basic", "multi_step", "data_quality", "recovery"]:
+    for tier in TIERS:
         for cond in sorted({r["condition"] for r in rows}):
             rs = [r for r in rows if r["condition"] == cond and r["tier"] == tier]
             if rs:
                 out.append({"tier": tier, "condition": cond, "runs": len(rs),
-                            "task_completion": "n/a" if cond == "Z" else _rate(sum(r["success"] for r in rs), len(rs)),
+                            "task_completion": "n/a" if cond == "Z" and tier != "unanswerable" else _rate(sum(r["success"] for r in rs), len(rs)),
                             "answer_correct": _rate(sum(r["correct"] for r in rs), len(rs)),
                             "mean_tool_calls": round(sum(r["tool_calls"] for r in rs) / len(rs), 2)})
     return out
@@ -191,7 +218,7 @@ def make_figures(rows: list[dict], split: str) -> list[Path]:
 
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     conds = sorted({r["condition"] for r in rows})
-    tiers = ["basic", "multi_step", "data_quality", "recovery"]
+    tiers = [t for t in TIERS if any(r["tier"] == t for r in rows)]
     paths = []
     fig, ax = plt.subplots(figsize=(7, 4))
     width = 0.8 / max(len(conds), 1)
@@ -247,17 +274,20 @@ def main() -> None:
     r.add_argument("--runs", type=int, default=1)
     r.add_argument("--tasks", nargs="*", help="only these task ids")
     r.add_argument("--model", default=None)
+    r.add_argument("--tag", default=None, help="results folder suffix, e.g. 14b -> results/traces/<split>-14b, metrics_<split>-14b.csv")
+    r.add_argument("--temperature", type=float, default=None, help="sampling temperature (default from .env, 0); use with --runs 3 --tag t07")
     s = sub.add_parser("score")
-    s.add_argument("--split", default="dev")
+    s.add_argument("--split", default="dev", help="split name, optionally with a tag: final, final-14b")
     a = ap.parse_args()
     if a.cmd == "run":
         from llm import make_llm
 
         def factory(seed: int):
-            return make_llm(model=a.model or settings.llm_model, seed=seed)
+            return make_llm(model=a.model or settings.llm_model, seed=seed, temperature=a.temperature)
 
-        rows = run_split(a.split, a.conditions, a.runs, factory, a.tasks)
-        report(rescore(a.split), a.split)
+        name = f"{a.split}-{a.tag}" if a.tag else a.split
+        run_split(name, a.conditions, a.runs, factory, a.tasks)
+        report(rescore(name), name)
     else:
         report(rescore(a.split), a.split)
 

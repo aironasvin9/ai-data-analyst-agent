@@ -33,6 +33,11 @@ def inspect_dataset(store: ResultStore, dataset_id: str, misleading: bool = Fals
             info["dtype_as_read"] = "numeric-like string"
         elif s.nunique() <= 12:
             info["values"] = s.value_counts().head(12).to_dict()
+        if "date" in c.lower():
+            parsed = pd.to_datetime(s, errors="coerce", format="mixed")
+            if parsed.notna().sum() >= max(5, 0.5 * len(s)):
+                info["date_range"] = {"min": str(parsed.min().date()), "max": str(parsed.max().date()),
+                                      "unparseable": int(parsed.isna().sum())}
         cols.append(info)
     out = {"dataset_id": dataset_id, "rows": int(len(df)), "columns": cols,
            "duplicate_rows": int(df.duplicated().sum()), "example_rows": df_preview(df, 3),

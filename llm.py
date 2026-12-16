@@ -149,11 +149,11 @@ class OllamaNativeLLM:
                      completion_tokens=data.get("eval_count", 0) or 0, latency_ms=latency, raw_message=msg)
 
 
-def make_llm(model: str | None = None, seed: int | None = None):
+def make_llm(model: str | None = None, seed: int | None = None, temperature: float | None = None):
     """The configured model client: native Ollama by default, OpenAI-compatible when LLM_API_STYLE=openai."""
     if settings.llm_api_style.lower() == "openai":
-        return OpenAICompatibleLLM(model=model, seed=seed)
-    return OllamaNativeLLM(model=model, seed=seed)
+        return OpenAICompatibleLLM(model=model, seed=seed, temperature=temperature)
+    return OllamaNativeLLM(model=model, seed=seed, temperature=temperature)
 
 
 class MockLLM:
@@ -169,6 +169,7 @@ class MockLLM:
         self.script = list(script)
         self.react = react
         self.i = 0
+        self.text_after_script = "I have finished."  # tests can set this to a written-out final_answer(...) call
 
     def chat(self, messages: list[dict], tools: list[dict]) -> Reply:
         last_obs = None
@@ -188,6 +189,6 @@ class MockLLM:
             step = self.script[self.i]
         self.i += 1
         if step is None:
-            return Reply(content="I have finished.", tool_calls=[])
+            return Reply(content=self.text_after_script, tool_calls=[])
         name, args = step
         return Reply(content="", tool_calls=[ToolCall(id=f"mock_{self.i}", name=name, arguments=args)])

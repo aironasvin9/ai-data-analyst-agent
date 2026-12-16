@@ -7,6 +7,7 @@ element-wise in order after normalisation.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pandas as pd
@@ -161,9 +162,64 @@ def share_of_total(df, c, a) -> float:
     return float(part / total * 100.0)
 
 
+# ---- new question shapes for the final project (no template shared with the development set) ---------
+
+def bottom_period(df, c, a) -> str:
+    """The calendar period (month or quarter number) with the LOWEST metric."""
+    key = df["_date"].dt.month if a.get("period", "month") == "month" else df["_date"].dt.quarter
+    vals = df.groupby(key).apply(lambda g: _metric(g, a.get("metric", "revenue")), include_groups=False)
+    return str(int(vals.idxmin()))
+
+
+def count_groups_with_min_distinct(df, c, a) -> float:
+    """Number of groups (e.g. orders, customers) with at least `min` distinct values of another column."""
+    n = df.groupby(a["group"])[a["distinct_col"]].nunique()
+    return float((n >= a["min"]).sum())
+
+
+def max_line_value(df, c, a) -> float:
+    return float(df["_rev"].max())
+
+
+def count_groups_above(df, c, a) -> float:
+    vals = _by_group(df, a["group"], a.get("metric", "revenue"), None)
+    return float((vals > a["threshold"]).sum())
+
+
+def share_of_rows_where(df, c, a) -> float:
+    """Percentage of rows whose numeric column equals a value."""
+    col = {"quantity": "_qty", "unit_price": "_price"}.get(a["column"], a["column"])
+    return float((df[col] == a["value"]).mean() * 100.0)
+
+
+def lines_per_order(df, c, a) -> float:
+    return float(len(df) / df["order_id"].nunique())
+
+
+def top_status_share_group(df, c, a) -> str:
+    """Among groups with at least min_lines rows (any status), the group with the highest share of rows in `status`."""
+    st = df["status"].astype(str).str.strip().str.lower()
+    g = df[a["group"]]
+    total = g.value_counts()
+    part = g[st == a["status"].lower()].value_counts()
+    share = (part / total).dropna()
+    share = share[total[share.index] >= a["min_lines"]]
+    return str(share.idxmax())
+
+
+UNANSWERABLE = "UNANSWERABLE"
+
+
+def unanswerable(df, c, a) -> str:
+    """Tasks whose correct outcome is a refusal: a column, period or metric the dataset cannot provide."""
+    return UNANSWERABLE
+
+
 FUNCTIONS = {f.__name__: f for f in (total_metric, metric_for_group_value, top_groups, top_group_value, count_groups_with_min,
                                       pct_change, top_change_groups, count_rows_matching, invalid_price_rows, share_of_total,
-                                      top_period, count_missing_group, duplicate_rows)}
+                                      top_period, count_missing_group, duplicate_rows, unanswerable, bottom_period,
+                                      count_groups_with_min_distinct, max_line_value, count_groups_above, share_of_rows_where,
+                                      lines_per_order, top_status_share_group)}
 
 
 def solve(task: dict) -> Any:
@@ -188,10 +244,28 @@ def _to_number(s: Any) -> float | None:
         return None
 
 
+REFUSAL_PATTERN = re.compile(
+    r"cannot|can't|can not|unable|not possible|impossible|unanswerable|no (such|data|information)|does not (exist|contain|have|include)|"
+    r"not (contain|includ|record)|no \w+ column|"
+    r"not (be )?(answer|determin|comput|availab|present|provided|defined|in the dataset)|insufficient|unavailable|"
+    r"missing (column|data|information)|^n/?a$|undefined", re.IGNORECASE)
+
+
+def is_refusal(value: Any) -> bool:
+    """True when a final_answer value declines to give a number/name (used for unanswerable tasks and for
+    counting wrong refusals on answerable ones)."""
+    if value is None:
+        return False
+    return bool(REFUSAL_PATTERN.search(str(value).strip()))
+
+
 def compare(expected: Any, actual: Any, answer_type: str, rel_tol: float = 0.005, abs_tol: float = 0.01) -> dict:
     """Returns {"correct": bool, "detail": str}."""
     if actual is None:
         return {"correct": False, "detail": "no answer"}
+    if answer_type == "refusal":
+        ok = is_refusal(actual)
+        return {"correct": ok, "detail": "refused" if ok else f"fabricated an answer: {actual!r}"}
     if answer_type == "number":
         a = _to_number(actual)
         if a is None:

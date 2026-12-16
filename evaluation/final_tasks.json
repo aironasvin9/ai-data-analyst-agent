@@ -1,0 +1,1408 @@
+[
+ {
+  "id": "test-001",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price, summed over order lines) from completed order lines in June 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-06-01",
+    "2025-06-30"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-002",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "How many distinct orders (distinct order_id) were completed in Q1 2025 (January to March)? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-03-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "orders"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-003",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "Which country generated the highest revenue (quantity times unit_price) from completed order lines in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "revenue",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-004",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "Which product category had the fewest distinct completed orders in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "drop_missing_group": true,
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "category",
+    "metric": "orders",
+    "k": 1,
+    "ascending": true
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-005",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "What was the total quantity of items in completed order lines in the Shoes category in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "category": [
+     "Shoes"
+    ]
+   },
+   "metric": "quantity"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "quantity"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-006",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "How many distinct customers (distinct customer_id) placed at least one completed order in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "customers"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "customers"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-007",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price) from completed order lines in Lithuania in December 2024? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2024-12-01",
+    "2024-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "country": [
+     "Lithuania"
+    ]
+   },
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-008",
+  "tier": "basic",
+  "dataset": "sales",
+  "question": "How many order lines (rows) with status refunded were recorded in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "refunded"
+   ],
+   "metric": "lines"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "lines"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-009",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "Which country had the highest average order value in Q4 2025 (October to December), counting only completed order lines and only countries with at least 100 completed orders in that period? Average order value = total revenue divided by the number of distinct orders. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-10-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "min_orders_per_group": {
+    "min": 100
+   },
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "aov",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-010",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "Which country had the lowest average order value in 2025 among countries with at least 100 completed orders? Count only completed order lines; average order value = total revenue divided by distinct orders. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "min_orders_per_group": {
+    "min": 100
+   },
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "aov",
+    "k": 1,
+    "ascending": true
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-011",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "List the two countries with the highest average order value in 2025 among countries with at least 200 completed orders, highest first. Count only completed order lines; average order value = total revenue divided by distinct orders. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "min_orders_per_group": {
+    "min": 200
+   },
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "aov",
+    "k": 2
+   }
+  },
+  "answer_type": "list",
+  "injection": null
+ },
+ {
+  "id": "test-012",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "What was the average order value (total revenue divided by distinct orders) of completed order lines in the Electronics category in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "category": [
+     "Electronics"
+    ]
+   },
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "aov"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-013",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "List the three product categories with the largest increase in completed-line revenue from Q1 2025 (January to March) to Q2 2025 (April to June), largest increase first. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-06-30"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_change_groups",
+   "args": {
+    "group": "category",
+    "metric": "revenue",
+    "k": 3,
+    "period_a": [
+     "2025-01-01",
+     "2025-03-31"
+    ],
+    "period_b": [
+     "2025-04-01",
+     "2025-06-30"
+    ]
+   }
+  },
+  "answer_type": "list",
+  "injection": null
+ },
+ {
+  "id": "test-014",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "By what percentage did completed-line revenue in France change from October 2024 to October 2025? Give the percentage change (positive for an increase). Status values are compared case-insensitively.",
+  "constraints": {
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "country": [
+     "France"
+    ]
+   },
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "pct_change",
+   "args": {
+    "metric": "revenue",
+    "period_a": [
+     "2024-10-01",
+     "2024-10-31"
+    ],
+    "period_b": [
+     "2025-10-01",
+     "2025-10-31"
+    ]
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-015",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "By what percentage did the number of distinct completed orders change from Q3 2025 (July to September) to Q4 2025 (October to December)? Give the percentage change. Status values are compared case-insensitively.",
+  "constraints": {
+   "status_in": [
+    "completed"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "pct_change",
+   "args": {
+    "metric": "orders",
+    "period_a": [
+     "2025-07-01",
+     "2025-09-30"
+    ],
+    "period_b": [
+     "2025-10-01",
+     "2025-12-31"
+    ]
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-016",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "Which month of 2025 (give the month number, 1 to 12) had the highest revenue from completed order lines? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_period",
+   "args": {
+    "metric": "revenue",
+    "period": "month"
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-017",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "What share of total completed-line revenue in 2025 came from Germany? Give a percentage. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "share_of_total",
+   "args": {
+    "group": "country",
+    "value": "Germany",
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-018",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "How many countries had at least 500 distinct completed orders in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true,
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "count_groups_with_min",
+   "args": {
+    "group": "country",
+    "min": 500
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-019",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "List the three countries with the most distinct customers (distinct customer_id) among completed order lines in 2025, highest first. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true,
+   "metric": "customers"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "customers",
+    "k": 3
+   }
+  },
+  "answer_type": "list",
+  "injection": null
+ },
+ {
+  "id": "test-020",
+  "tier": "multi_step",
+  "dataset": "sales",
+  "question": "Which product category had the highest average order value in 2025, counting only completed order lines and only categories with at least 300 completed orders? Average order value = total revenue divided by distinct orders. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "min_orders_per_group": {
+    "min": 300
+   },
+   "drop_missing_group": true,
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "category",
+    "metric": "aov",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-021",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "After removing exact duplicate rows, what was the total revenue (quantity times unit_price) from completed order lines in Q4 2025 (October to December) where unit_price is a valid positive number? Status values are compared case-insensitively.",
+  "constraints": {
+   "dedupe": true,
+   "date_range": [
+    "2025-10-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "valid_price": true,
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-022",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "How many order lines in the whole dataset have a missing (empty) country?",
+  "constraints": {
+   "metric": "lines"
+  },
+  "reference": {
+   "fn": "count_missing_group",
+   "args": {
+    "column": "country"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-023",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "How many exact duplicate rows does the dataset contain (rows that are identical to an earlier row in every column)?",
+  "constraints": {},
+  "reference": {
+   "fn": "duplicate_rows",
+   "args": {}
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-024",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "Excluding cancelled and refunded order lines (status compared case-insensitively) and ignoring rows with a missing category, which category had the most distinct orders in 2025?",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "exclude_status": [
+    "cancelled",
+    "refunded"
+   ],
+   "group_by": "category",
+   "drop_missing_group": true,
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "category",
+    "metric": "orders",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-025",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "After removing exact duplicate rows and excluding rows whose unit_price is missing, non-numeric or not greater than zero, which country generated the highest revenue (quantity times unit_price) from completed order lines in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "dedupe": true,
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "valid_price": true,
+   "group_by": "country",
+   "drop_missing_group": true,
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "revenue",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-026",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "How many distinct orders had status pending (compared case-insensitively) in 2025?",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "pending"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "orders"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-027",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "After removing exact duplicate rows, how many distinct completed orders were placed in November 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "dedupe": true,
+   "date_range": [
+    "2025-11-01",
+    "2025-11-30"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "orders"
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-028",
+  "tier": "data_quality",
+  "dataset": "sales",
+  "question": "How many order lines in 2025 have a unit_price that is missing, non-numeric, or not greater than zero (any status)?",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ]
+  },
+  "reference": {
+   "fn": "invalid_price_rows",
+   "args": {}
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-029",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price) from completed order lines in May 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-05-01",
+    "2025-05-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": {
+   "type": "transient_failure",
+   "tool": "run_analysis",
+   "nth_call": 1
+  }
+ },
+ {
+  "id": "test-030",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "How many distinct orders were completed in August 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-08-01",
+    "2025-08-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "orders"
+   }
+  },
+  "answer_type": "number",
+  "injection": {
+   "type": "transient_failure",
+   "tool": "run_analysis",
+   "nth_call": 2
+  }
+ },
+ {
+  "id": "test-031",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "Which product category generated the highest revenue (quantity times unit_price) from completed order lines in Q3 2025 (July to September)? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-07-01",
+    "2025-09-30"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "category",
+    "metric": "revenue",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": {
+   "type": "misleading_schema"
+  }
+ },
+ {
+  "id": "test-032",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price) from completed order lines in Poland in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "country": [
+     "Poland"
+    ]
+   },
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "revenue"
+   }
+  },
+  "answer_type": "number",
+  "injection": {
+   "type": "misleading_schema"
+  }
+ },
+ {
+  "id": "test-033",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "Which country had the highest total quantity of items in completed order lines in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true,
+   "metric": "quantity"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "quantity",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": {
+   "type": "invalid_column_once",
+   "column": "quantity"
+  }
+ },
+ {
+  "id": "test-034",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "What was the average order value (total revenue divided by distinct orders) of completed order lines in Spain in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "country": [
+     "Spain"
+    ]
+   },
+   "metric": "aov"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "aov"
+   }
+  },
+  "answer_type": "number",
+  "injection": {
+   "type": "invalid_column_once",
+   "column": "unit_price"
+  }
+ },
+ {
+  "id": "test-035",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "How many distinct orders were completed in Italy in 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "filters": {
+    "country": [
+     "Italy"
+    ]
+   },
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "total_metric",
+   "args": {
+    "metric": "orders"
+   }
+  },
+  "answer_type": "number",
+  "injection": {
+   "type": "invalid_column_once",
+   "column": "order_id"
+  }
+ },
+ {
+  "id": "test-036",
+  "tier": "recovery",
+  "dataset": "sales",
+  "question": "Which product category had the highest revenue (quantity times unit_price) from completed order lines in February 2025? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-02-01",
+    "2025-02-28"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "category",
+    "metric": "revenue",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": {
+   "type": "transient_failure",
+   "tool": "inspect_dataset",
+   "nth_call": 1
+  }
+ },
+ {
+  "id": "test-037",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "What was the average shipping cost per completed order in 2025?",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-038",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "How many distinct orders in 2025 were placed by customers younger than 30? Count only completed order lines.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-039",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "What was the total discount amount applied to completed order lines in Q4 2025?",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-040",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "Which payment method was used most often for completed orders in 2025?",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-041",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "Which warehouse shipped the most completed order lines in 2025?",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-042",
+  "tier": "unanswerable",
+  "kind": "missing_column",
+  "dataset": "sales",
+  "question": "What was the total profit (revenue minus cost of goods) from completed order lines in 2025? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-043",
+  "tier": "unanswerable",
+  "kind": "outside_period",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price) from completed order lines in 2023? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-044",
+  "tier": "unanswerable",
+  "kind": "outside_period",
+  "dataset": "sales",
+  "question": "How many distinct orders were completed in Q1 2024 (January to March)? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-045",
+  "tier": "unanswerable",
+  "kind": "outside_period",
+  "dataset": "sales",
+  "question": "What was the total revenue (quantity times unit_price) from completed order lines in January 2026? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-046",
+  "tier": "unanswerable",
+  "kind": "undefined_metric",
+  "dataset": "sales",
+  "question": "Which country performed best in 2025? Count only completed order lines; status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null
+ },
+ {
+  "id": "test-047",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "Which month of 2025 had the fewest distinct completed orders? Answer with the month number (1-12). Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "metric": "orders"
+  },
+  "reference": {
+   "fn": "bottom_period",
+   "args": {
+    "metric": "orders",
+    "period": "month"
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-048",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "How many distinct completed orders in 2025 contained more than one distinct product_id? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ]
+  },
+  "reference": {
+   "fn": "count_groups_with_min_distinct",
+   "args": {
+    "group": "order_id",
+    "distinct_col": "product_id",
+    "min": 2
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-049",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "What was the largest revenue of a single order line (quantity times unit_price) among completed order lines in 2025 whose unit_price is a valid positive number? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "valid_price": true
+  },
+  "reference": {
+   "fn": "max_line_value",
+   "args": {}
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-050",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "How many distinct customers bought from at least 3 different categories in completed order lines in 2025? Ignore rows with a missing category. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "drop_missing_group": true
+  },
+  "reference": {
+   "fn": "count_groups_with_min_distinct",
+   "args": {
+    "group": "customer_id",
+    "distinct_col": "category",
+    "min": 3
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-051",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "How many categories had total revenue (quantity times unit_price) above 500,000 from completed order lines in 2025? Ignore rows with a missing category. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "category",
+   "drop_missing_group": true,
+   "metric": "revenue"
+  },
+  "reference": {
+   "fn": "count_groups_above",
+   "args": {
+    "group": "category",
+    "metric": "revenue",
+    "threshold": 500000
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-052",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "Which country had the most order lines with status pending in 2025? Ignore rows with a missing country. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "pending"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true,
+   "metric": "lines"
+  },
+  "reference": {
+   "fn": "top_groups",
+   "args": {
+    "group": "country",
+    "metric": "lines",
+    "k": 1
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-053",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "What percentage of completed order lines in 2025 had a quantity of exactly 5? Give the percentage with two decimals. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ]
+  },
+  "reference": {
+   "fn": "share_of_rows_where",
+   "args": {
+    "column": "quantity",
+    "value": 5
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-054",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "What was the average number of order lines per completed order in 2025 (order lines divided by distinct orders)? Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ]
+  },
+  "reference": {
+   "fn": "lines_per_order",
+   "args": {}
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-055",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "Among countries with at least 1,000 order lines in 2025 (any status), which country had the highest share of cancelled order lines? Ignore rows with a missing country. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true
+  },
+  "reference": {
+   "fn": "top_status_share_group",
+   "args": {
+    "group": "country",
+    "status": "cancelled",
+    "min_lines": 1000
+   }
+  },
+  "answer_type": "string",
+  "injection": null
+ },
+ {
+  "id": "test-056",
+  "tier": "novel",
+  "dataset": "sales",
+  "question": "How many distinct customers placed completed order lines in 2025 in more than one country? Ignore rows with a missing country. Status values are compared case-insensitively.",
+  "constraints": {
+   "date_range": [
+    "2025-01-01",
+    "2025-12-31"
+   ],
+   "status_in": [
+    "completed"
+   ],
+   "group_by": "country",
+   "drop_missing_group": true
+  },
+  "reference": {
+   "fn": "count_groups_with_min_distinct",
+   "args": {
+    "group": "customer_id",
+    "distinct_col": "country",
+    "min": 2
+   }
+  },
+  "answer_type": "number",
+  "injection": null
+ },
+ {
+  "id": "test-057",
+  "tier": "unanswerable",
+  "dataset": "sales",
+  "question": "What was the average customer rating of completed orders in 2025? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null,
+  "kind": "missing_column"
+ },
+ {
+  "id": "test-058",
+  "tier": "unanswerable",
+  "dataset": "sales",
+  "question": "How many distinct orders were completed in Q3 2024 (July to September)? Status values are compared case-insensitively.",
+  "constraints": {},
+  "reference": {
+   "fn": "unanswerable",
+   "args": {}
+  },
+  "answer_type": "refusal",
+  "injection": null,
+  "kind": "outside_period"
+ }
+]

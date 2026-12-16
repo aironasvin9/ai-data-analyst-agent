@@ -1,7 +1,7 @@
 """Command-line entry point.
 
   python main.py check                         # can we reach the model? does tool calling work?
-  python main.py ask "Which country ..."       # run the agent on one ad-hoc question (condition A or --condition B)
+  python main.py ask "Which country ..."       # run the agent on one ad-hoc question (--condition Z|A|B|V, default A)
   python main.py task dev-004 --condition B    # run one evaluation task and print the trace summary
   python main.py reference dev-004             # print the reference answer of a task
 """
@@ -70,11 +70,10 @@ def cmd_ask(a) -> None:
 
 def cmd_task(a) -> None:
     from agent import run_task
-    from evaluation.evaluate import load_tasks, score_trace
+    from evaluation.evaluate import find_task, score_trace
     from llm import make_llm
 
-    split = a.task_id.split("-")[0]
-    task = next(t for t in load_tasks(split) if t["id"] == a.task_id)
+    task = find_task(a.task_id)
     print("Question:", task["question"])
     trace = run_task(task, a.condition, make_llm(), run_id=f"single-{a.condition}-{a.task_id}", on_step=_print_step)
     _print_summary(trace)
@@ -83,11 +82,10 @@ def cmd_task(a) -> None:
 
 
 def cmd_reference(a) -> None:
-    from evaluation.evaluate import load_tasks
+    from evaluation.evaluate import find_task
     from evaluation.reference_solutions import solve
 
-    split = a.task_id.split("-")[0]
-    task = next(t for t in load_tasks(split) if t["id"] == a.task_id)
+    task = find_task(a.task_id)
     print(task["question"])
     print("reference answer:", solve(task))
 
@@ -99,11 +97,11 @@ def main() -> None:
     p = sub.add_parser("ask")
     p.add_argument("question")
     p.add_argument("--dataset", default="sales")
-    p.add_argument("--condition", choices=["Z", "A", "B"], default="A")
+    p.add_argument("--condition", choices=["Z", "A", "B", "V"], default="A")
     p.set_defaults(fn=cmd_ask)
     p = sub.add_parser("task")
     p.add_argument("task_id")
-    p.add_argument("--condition", choices=["Z", "A", "B"], default="A")
+    p.add_argument("--condition", choices=["Z", "A", "B", "V"], default="A")
     p.set_defaults(fn=cmd_task)
     p = sub.add_parser("reference")
     p.add_argument("task_id")

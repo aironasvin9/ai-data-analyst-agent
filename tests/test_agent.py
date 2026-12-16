@@ -104,3 +104,29 @@ def test_self_correcting_loop_uses_validator_feedback():
     row = score_trace(task, json.loads(trace.to_json()))
     assert row["success"] and row["validate_calls"] == 2 and row["validate_failures"] == 1
     assert solve(task) == "Netherlands"
+
+
+def test_textual_final_answer_is_parsed_as_a_call():
+    from agent import parse_text_final_answer
+    assert parse_text_final_answer('final_answer(value="300", explanation="dupes", evidence_result_id="r2")') == \
+        {"value": "300", "explanation": "dupes", "evidence_result_id": "r2"}
+    assert parse_text_final_answer("I will call final_answer(value='Germany', explanation='top')") == {"value": "Germany", "explanation": "top"}
+    assert parse_text_final_answer("Let me compute the revenue first.") is None
+    task = load_dev_task("dev-001")
+    script = [("inspect_dataset", {"dataset_id": "sales"})]
+    llm = MockLLM(script, react=lambda obs, i: None)
+    llm.text_after_script = 'final_answer(value="12.5", explanation="written as text", evidence_result_id="r0")'
+    trace = run_task(task, "A", llm, run_id="t-text")
+    assert trace.stop_reason == "final_answer" and trace.final["value"] == "12.5" and trace.totals["text_final_answers"] == 1
+
+
+def test_validator_accepts_row_count_as_line_count():
+    from tools.registry import Toolbox
+    task = {"id": "x", "dataset": "sales", "question": "How many rows have a missing country?",
+            "constraints": {"metric": "lines"}, "injection": None}
+    box = Toolbox(task, "B", run_id="t-rows")
+    obs = box.call("run_analysis", {"source": "sales", "operation": "filter", "column": "country", "operator": "is_missing"})
+    ok = box.call("validate_result", {"result_id": obs["result_id"], "claimed_answer": str(obs["rows"])})
+    bad = box.call("validate_result", {"result_id": obs["result_id"], "claimed_answer": "999"})
+    assert "METRIC_MISMATCH" not in [i["code"] for i in ok["issues"]]
+    assert "METRIC_MISMATCH" in [i["code"] for i in bad["issues"]]

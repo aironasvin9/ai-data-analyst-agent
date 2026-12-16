@@ -152,6 +152,8 @@ def validate_result(store: ResultStore, result_id: str, claimed_answer: str | No
     if c.get("metric"):
         checks.append("metric")
         problem = _metric_problem(item, c["metric"])
+        if problem and c["metric"] == "lines" and not _ops(item, "groupby") and _claim_is_row_count(df, claimed_answer):
+            problem = None  # scoring v2 (16 Dec): reading the row count of a filtered result IS a count of lines (mid-term test-022)
         if problem:
             issues.append(_issue("METRIC_MISMATCH", problem, _METRIC_HINT[c["metric"]]))
 
@@ -249,6 +251,13 @@ def _metric_problem(item: StoredResult, metric: str) -> str | None:
         if not any(a.get("func") == "count" for a in all_aggs):
             return "The question asks for a count of rows, but no aggregation uses func='count'."
     return None
+
+
+def _claim_is_row_count(df: pd.DataFrame, claim: str | None) -> bool:
+    try:
+        return claim is not None and abs(float(str(claim).replace(",", "")) - len(df)) < 0.5
+    except ValueError:
+        return False
 
 
 def _claim_in_result(df: pd.DataFrame, claim: str) -> bool:

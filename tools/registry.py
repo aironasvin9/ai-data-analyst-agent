@@ -76,7 +76,10 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
 CLOSED_BOOK_TOOLS = ["final_answer"]  # condition Z: no access to the data at all (mid-term "closed-book" baseline)
 BASELINE_TOOLS = ["inspect_dataset", "run_analysis", "generate_chart", "final_answer"]
 SELF_CORRECTING_TOOLS = ["inspect_dataset", "run_analysis", "validate_result", "generate_chart", "final_answer"]
-TOOLS_BY_CONDITION = {"Z": CLOSED_BOOK_TOOLS, "A": BASELINE_TOOLS, "B": SELF_CORRECTING_TOOLS}
+# V: ablation of B — the same validator, but its reply is reduced to valid/invalid (no codes, messages or suggestions)
+TOOLS_BY_CONDITION = {"Z": CLOSED_BOOK_TOOLS, "A": BASELINE_TOOLS, "B": SELF_CORRECTING_TOOLS, "V": SELF_CORRECTING_TOOLS}
+VALIDATOR_DESCRIPTION_V = ("Check a result against the task's conditions and whether your intended answer appears in it. "
+                           "Returns only valid=true or valid=false. Use before final_answer and after fixing the analysis.")
 
 
 def tool_definitions(names: list[str]) -> list[dict]:
@@ -167,7 +170,12 @@ class Toolbox:
         self.done = False
 
     def definitions(self) -> list[dict]:
-        return tool_definitions(self.tool_names)
+        defs = tool_definitions(self.tool_names)
+        if self.condition == "V":
+            for d in defs:
+                if d["function"]["name"] == "validate_result":
+                    d["function"]["description"] = VALIDATOR_DESCRIPTION_V
+        return defs
 
     def call(self, name: str, raw_args: Any) -> dict:
         self.calls += 1
@@ -194,7 +202,10 @@ class Toolbox:
                     self.invalid_calls += 1
                 raise
         if name == "validate_result":
-            return validate_result(self.store, args["result_id"], args.get("claimed_answer"), self.task.get("constraints", {}))
+            out = validate_result(self.store, args["result_id"], args.get("claimed_answer"), self.task.get("constraints", {}))
+            if self.condition == "V":  # ablation: verdict only, no feedback content
+                return {"valid": out["valid"]}
+            return out
         if name == "generate_chart":
             return generate_chart(self.store, args["result_id"], args["chart_type"], args.get("x"), args.get("y"),
                                   args.get("title", ""), run_id=self.run_id)
