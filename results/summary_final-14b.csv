@@ -1,0 +1,3 @@
+condition,runs,task_completion,answer_correct,numerical_accuracy,constraint_satisfaction,error_recovery,answered,correct_refusal,fabricated_on_unanswerable,wrong_refusal_on_answerable,invalid_action_rate,mean_tool_calls,mean_prompt_tokens,mean_completion_tokens,mean_wall_seconds,total_cost_eur
+A,58,26/58 (44.8%),29/58 (50.0%),21/29 (72.4%),29/45 (64.4%),6/8 (75.0%),46/58 (79.3%),2/12 (16.7%),10/12 (83.3%),0/46 (0.0%),18/540 (3.3%),9.31,52752,457,49.9,0.0
+B,58,29/58 (50.0%),29/58 (50.0%),22/29 (75.9%),32/45 (71.1%),6/8 (75.0%),43/58 (74.1%),2/12 (16.7%),10/12 (83.3%),0/46 (0.0%),17/652 (2.6%),11.24,74029,531,61.1,0.0
