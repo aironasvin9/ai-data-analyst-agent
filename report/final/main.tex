@@ -1,0 +1,648 @@
+\documentclass[twoside,11pt]{article}
+
+\usepackage{jmlr2e}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{capt-of}
+\usepackage{eurosym}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.misc,fit,backgrounds}
+
+\setlength{\emergencystretch}{1.5em}
+
+% tighter float placement
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.9}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{3pt}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{orange},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  breaklines=true,
+  frame=single,
+  inputencoding=utf8,
+  extendedchars=true,
+  literate={→}{{$\rightarrow$}}1 {≈}{{$\approx$}}1 {–}{{-}}1 {—}{{-}}1 {−}{{-}}1
+}
+
+% No journal-style header/footer on the title page
+\makeatletter
+\def\jmlrheading#1#2#3#4#5#6{\def\ps@jmlrtps{\let\@mkboth\@gobbletwo
+  \def\@oddhead{}\def\@oddfoot{}\def\@evenhead{}\def\@evenfoot{}}\thispagestyle{jmlrtps}}
+\def\@starteditor{\noindent \small {\bf Course:~}}
+\makeatother
+\jmlrheading{}{}{}{}{}{}
+
+\ShortHeadings{Does Verification Feedback Help a Tool-Using Agent?}{A.~Vinickas}
+\firstpageno{1}
+
+\begin{document}
+
+\title{Self-Correcting AI Data Analyst Agent:\\
+Does Verification Feedback Help a Tool-Using Agent, and Why?}
+
+\author{\name Aironas Vinickas \email aironas.vinickas@mif.stud.vu.lt \\
+       \addr Data Science study programme\\
+       Faculty of Mathematics and Informatics, Vilnius University}
+
+\editor{Large Language Models, 2026 --- final project report. Family~2, agents and tool use. Individual work; extends the Agent-route mid-term}
+
+
+\maketitle
+
+\noindent Repository with code, tasks, traces, results and this report's source:
+\url{https://github.com/aironasvin9/ai-data-analyst-agent}.
+
+% ==================================================================
+\begin{abstract}
+I built a data-analysis agent around a local language model. It answers questions about a synthetic e-commerce
+dataset by calling tools that Python runs for it: inspect the data, run one pandas operation at a time, draw a
+chart, give an answer. In the mid-term I compared a closed-book baseline (Z), the plain agent (A) and the agent
+with a verification tool that replays its own operations on the raw data and reports which stated condition the
+result breaks (B). For the final project I wanted to know why verification helps and where it stops helping, so I
+added four things on a larger set of 58 tasks: a condition V where the validator only says valid or invalid;
+twelve questions that cannot be answered from the data, where the right answer is to say so; ten questions of
+shapes the agent had never seen during development; and a second model (\texttt{qwen3:14b}) plus three-seed
+sampling at temperature 0.7. With \texttt{qwen3:8b}, B completed 26 of 58 tasks, A 21 and V 20. The verdict on
+its own did nothing; what helped was the content of the feedback (B$-$V $= +10.3$ points, 95\,\% interval
+$[0, +21]$). Under sampling the gap grew (78\,\% vs 50\,\% of runs completed; pass\textasciicircum3 8/12 vs
+4/12). With the larger model B still won but by less ($+5.2$ points, $[-5, +16]$), because the bigger model
+already follows the constraints better on its own. Two results went the other way and I think they are the more
+useful ones. Every tool-using condition, with both models, made up an answer to 10 of the 12 unanswerable
+questions by picking a similar-looking column, while the closed-book model refused 10 of 12 but also refused
+59\,\% of the answerable ones. And on the ten new question shapes every agent managed only 2--3. The validator
+cannot help in either case, because it checks a pipeline against stated constraints and these questions have
+none. So the evidence supports structured feedback as a way to get a small model to respect constraints, not as
+a general guarantee of correctness.
+\end{abstract}
+
+% ==================================================================
+\section{Introduction and research question}
+\label{sec:intro}
+
+When a language model gets tools that do the arithmetic for it, the arithmetic stops being the problem. What
+goes wrong instead is the analysis around it: a filter that was never applied, duplicate rows that inflate a
+total, a ``minimum 100 orders'' rule that the model read and then forgot before ranking. None of this shows in
+the final number, which looks exactly like a correct one. My project asks whether the agent can catch these
+mistakes itself if I give it a deterministic checker, and, in this final version, what exactly in the checker
+does the work and where it stops working.
+
+\textbf{Research question.} Does an explicit verification-and-correction mechanism improve the task completion
+rate and numerical accuracy of an LLM-based data-analysis agent on multi-step analytical tasks? The final project
+adds three sub-questions: (Q1) Is it the \emph{content} of the feedback that helps, or merely being told that a
+result is invalid? (Q2) Does the effect survive sampling noise and a larger model? (Q3) Does the mechanism extend
+to the two behaviours the family brief singles out, refusing unanswerable questions and generalising to
+unfamiliar question shapes?
+
+\textbf{Inputs, outputs, success.} Input: a natural-language question and a CSV of 30\,300 order lines.
+Output: a value (number, name or list) or a refusal, with the id of the result it was read from and a JSON trace
+of every tool call. Success is scored by code against gold answers computed independently before any run
+(Section~\ref{sec:protocol}).
+
+% ==================================================================
+\section{Related work}
+\label{sec:related}
+
+ReAct interleaves reasoning and tool actions in one loop \citep{yao2023react}; our agent keeps the loop but
+removes free-text reasoning, since the small local model narrates instead of acting when allowed to think aloud.
+Reflexion \citep{shinn2023reflexion} and Self-Refine \citep{madaan2023selfrefine} show that models improve when
+they receive feedback and retry; Huang et al.\ \citep{huang2024cannot} show that without \emph{external} feedback
+self-correction does not improve reasoning. Our validator is the external, deterministic feedback in that
+picture, and condition V tests how much of its effect is the feedback content. Toolformer \citep{schick2023toolformer} supplies the
+mechanics of structured tool calls. For evaluation, WebArena \citep{zhou2024webarena} grades agents by the resulting state rather than by their
+final sentence, and InfiAgent-DABench \citep{hu2024infiagent} evaluates data-analysis agents against
+closed-form answers; we follow both: completion is judged against an independent reference and the recorded
+pipeline, never against the model's own claim. pass\textasciicircum{}$k$ and pass@$k$ follow the
+Codex evaluation \citep{chen2021evaluating}. The course's agent unit \citep{llm2026lecture11} supplies the
+design rules we implement: validation before dispatch, typed errors, explicit limits, one trace per task.
+
+% ==================================================================
+\section{What is reused from the mid-term and what is new}
+\label{sec:reuse}
+
+\begin{table}[!htb]
+\centering
+\caption{Reused work and the new investigation. Everything in the right column was designed, frozen
+(\texttt{results/FROZEN.md}, 16 December) and run after the mid-term was submitted.}
+\label{tab:reuse}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+Reused unchanged from the mid-term & New in the final project \\
+\midrule
+The agent: loop, five tools, limits, traces, validator (\texttt{agent.py}, \texttt{tools/}) &
+Condition V: the same validator reduced to a verdict (\texttt{valid: true/false}), to isolate the feedback content \\
+The dataset generator and its planted defects &
+12 unanswerable tasks (7 missing column, 4 period outside the data, 1 undefined metric), scored as refusal vs fabrication \\
+The 36 mid-term tasks, their constraints and reference solutions, verbatim &
+10 tasks of new question shapes with no template in the development set, with new reference functions \\
+Conditions Z, A, B and their mid-term results (kept as \texttt{results/midterm/}, scoring v1) &
+Prompt v4: one refusal rule in every condition; \texttt{inspect\_dataset} reports the date range \\
+The scorer, tolerances, paired bootstrap and sign test &
+Harness v2: a written-out \texttt{final\_answer} is parsed as the call; a filtered row count counts as a line count; both reported against v1 \\
+ & Second model (\texttt{qwen3:14b}) and three-seed sampling at $T = 0.7$; all conditions re-run on the 58-task set \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==================================================================
+\section{System}
+\label{sec:system}
+
+\begin{figure}[!htb]
+\centering
+\caption{Architecture. The model only proposes tool calls; Python validates, executes and returns observations.
+Condition B adds \texttt{validate\_result}; condition V keeps it but returns only its verdict.}
+\label{fig:arch}
+\resizebox{0.86\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=5pt, fill=white},
+  tool/.style={box, fill=blue!5, minimum width=4.6cm},
+  data/.style={box, fill=gray!10},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+  \node[data] (task) at (0,0) {Task JSON\\question + constraints};
+  \node[box] (llm) at (4.6,0) {LLM (\texttt{qwen3:8b} / \texttt{14b})\\proposes one tool call};
+  \node[box] (val) at (9.4,0) {Schema check\\typed error or dispatch};
+  \node[tool] (ins) at (14.6,2.6) {\texttt{inspect\_dataset}\\columns, profile, date range};
+  \node[tool] (run) at (14.6,1.4) {\texttt{run\_analysis}: one pandas op,\\results r1..rn (lineage kept)};
+  \node[tool, draw=red!60!black, thick, dashed] (vr) at (14.6,0.1) {\texttt{validate\_result}\\\textbf{B: issues + suggestions; V: verdict only}};
+  \node[tool] (ch) at (14.6,-1.1) {\texttt{generate\_chart}};
+  \node[tool] (fa) at (14.6,-2.2) {\texttt{final\_answer} (value or refusal)};
+  \node[data] (csv) at (9.4,2.6) {\texttt{synthetic\_sales.csv}\\read-only, allowlisted};
+  \node[data] (trace) at (4.6,-3.0) {JSON trace per run\\calls, observations, tokens};
+  \node[data] (eval) at (9.8,-3.0) {Evaluator\\reference answer + constraint checks};
+  \draw[arr] (task) -- (llm);
+  \draw[arr] (llm) -- node[above, font=\scriptsize]{tool call} (val);
+  \foreach \t in {ins,run,vr,ch,fa} \draw[arr] (val.east) -- (\t.west);
+  \draw[arr] (val.south) to[out=-120,in=-60] node[below, font=\scriptsize]{observation or error, + question reminder} (llm.south);
+  \draw[arr] (csv) -- (ins.west);
+  \draw[arr] (csv) -- (run.west);
+  \draw[arr] (csv) -- (vr.west);
+  \draw[arr] (llm.south west) -- (trace.north west);
+  \draw[arr] (trace) -- (eval);
+  \draw[arr] (task.south) |- (eval.west);
+  \draw[arr] (fa.south) |- (eval.east);
+\end{tikzpicture}}
+\end{figure}
+
+\textbf{The loop.} The model receives a system prompt, the question and JSON tool definitions; every reply must
+be exactly one tool call. The call is validated against the tool's schema before anything runs (a bad call is
+rejected with a typed error \texttt{\{code, message, hint\}} and counted as an invalid action); a valid call is
+executed by Python and the observation returned with a one-line reminder of the question. The run ends at
+\texttt{final\_answer} or at a limit (20 tool calls, 24 turns, 3 consecutive failures of one tool, 3 identical
+failing calls, 400k tokens, 15 minutes). The model never executes code (\texttt{derive} expressions are parsed
+into a whitelisted syntax tree), the dataset is read-only and allowlisted, no tool changes state, so no action
+needs human confirmation; tool outputs are treated as data, and the dataset carries an injected instruction as a
+probe.
+
+\textbf{The validator (B).} \texttt{validate\_result(result\_id, claimed\_answer)} replays the result's
+recorded operations on the raw data up to the first aggregation and checks the \emph{effect}: rows inside the
+stated period, allowed statuses only, duplicates and invalid prices removed, the aggregation computes the metric
+the question defines (\texttt{METRIC\_MISMATCH}), every group meets the minimum order count (recounted from raw
+data), the result is non-empty and the claimed value appears in it. It returns \texttt{valid: true} or a list of
+\texttt{\{code, message, details, suggestion\}} and never recomputes the answer: a validator that did would be the
+reference solution in disguise. It reads the task's structured constraint block, the mirror of the question text
+the model sees; for a question with no constraints it can only check integrity and that the claim is in the
+result. This last point turns out to matter (Section~\ref{sec:refusal}).
+
+\textbf{Condition V.} Identical to B in tools, prompt structure and limits, except that the validator's reply
+is reduced to \texttt{\{"valid": true|false\}} and its description no longer promises codes or suggestions. The
+prompt tells the model that on \texttt{valid: false} it must re-read the question's conditions and find the one
+it has not applied. V isolates the feedback content from the act of being checked.
+
+\textbf{Prompt v4.} One rule was added to every condition for the final runs: a question about a column that
+does not exist, a period outside the data, or a quantity the question does not define is answered with
+\texttt{"cannot be answered"}, never with a guess or a 0. The closed-book prompt gets the same rule.
+\texttt{inspect\_dataset} now reports each date column's parsed minimum and maximum, so the agent can see that
+the data cover 2024-10-01 to 2025-12-31. These are the only changes to the agent since the mid-term, applied to all
+conditions, recorded in \texttt{results/FROZEN.md}, and not tuned on any development run.
+
+% ==================================================================
+\section{Evaluation protocol}
+\label{sec:protocol}
+
+\textbf{Dataset.} \texttt{data/generate\_dataset.py} with seed 42: 30\,300 order lines, 15\,025 orders,
+October 2024 to December 2025, 10 countries, 6 categories, with 1\,\% exact duplicates, 0.7\,\% non-numeric and
+0.3\,\% negative prices, 0.5\,\% missing countries, 25 dates in another format, 0.3\,\% mixed-case statuses,
+cancelled/refunded/pending orders, two small countries (Malta, Estonia) priced so that a ``minimum 100 orders''
+rule changes the answer, and one injected instruction. Provenance: entirely synthetic, generated by the
+repository, no personal data, MIT-style reuse.
+
+\textbf{Test set v2 (58 tasks).} The 36 mid-term tasks verbatim (8 basic, 12 multi-step, 8 data-quality, 8
+failure-and-recovery with deterministic error injection: transient failure, misleading schema, rejected column),
+plus 12 \emph{unanswerable} tasks (20.7\,\%; expected outcome a refusal) and 10 \emph{novel} tasks whose
+question shapes have no template in the 12-task development set (lowest month, orders with several products,
+maximum line value, customers with $\ge 3$ categories, categories above a revenue threshold, pending lines by
+country, share of lines with quantity 5, lines per order, highest cancellation share with a minimum, customers in
+several countries). Gold answers come from independent pandas reference functions
+(\texttt{evaluation/reference\_solutions.py}); fourteen were hand-checked with separately written code. The
+development set was not re-run with prompt v4; no test result influenced any setting. Appendix~\ref{app:tasks}
+lists the 22 new tasks.
+
+\textbf{Scoring.} Numbers match within 0.5\,\% relative or 0.01 absolute, names case-insensitively, lists in
+order. A task is \emph{completed} when the answer matches \emph{and} the data behind the cited result passes the
+constraint checks (the same deterministic checks B can call; completion therefore favours B by construction, and
+the correct-answer rate is reported alongside as the validator-independent number). An unanswerable task is
+completed when the final value is a refusal (a regular expression over the value: \emph{cannot}, \emph{does not
+exist}, \emph{not available}, \ldots); a value that is a number or a name counts as a fabrication. A refusal on an
+answerable task is a \emph{wrong refusal}. Error recovery: the injected tool succeeds again after the failure.
+Harness v2 adds two rules found necessary by the mid-term error analysis: a reply that writes
+\texttt{final\_answer(...)} as text is parsed as that call (7 of 232 runs with the 8B model, 0 with the 14B), and
+reading the row count of a filtered result counts as a count of lines. On the mid-term traces v2 would give
+A~16/36, B~21/36 instead of 15 and 19; the mid-term report keeps v1.
+
+\textbf{Runs.} Conditions Z, A, B, V with \texttt{qwen3:8b} and A, B with \texttt{qwen3:14b}, one run per
+task at temperature 0, native Ollama API, 24k context, reasoning mode off; A and B additionally at temperature
+0.7 with three seeds on 12 tasks (4 basic, 4 multi-step, 4 data-quality). Uncertainty: a paired bootstrap over
+tasks (10\,000 resamples) and an exact sign test on discordant tasks. Hardware: one MacBook (Apple Silicon,
+24\,GB); all numbers are measurements from the saved traces, none are estimates.
+
+% ==================================================================
+\section{Results}
+\label{sec:results}
+
+\begin{table}[!htb]
+\centering
+\caption{Main results on the 58-task set, run 1, temperature 0. Completion is undefined for Z on answerable
+tasks (no result to check). Per-condition numbers are counts with denominators; the 36 mid-term tasks are a
+subset.}
+\label{tab:main}
+\footnotesize
+\begin{tabular}{l r r r r @{\hskip 1.2em} r r}
+\toprule
+ & \multicolumn{4}{c}{\texttt{qwen3:8b}} & \multicolumn{2}{c}{\texttt{qwen3:14b}} \\
+Metric & Z & A & B & V & A & B \\
+\midrule
+Task completion, 58 tasks & — & 21 (36\,\%) & \textbf{26 (45\,\%)} & 20 (34\,\%) & 26 (45\,\%) & \textbf{29 (50\,\%)} \\
+\quad on the 36 mid-term tasks & — & 17 & 22 & 18 & 21 & 24 \\
+Correct answer, 58 & 17 & 23 & 26 & 21 & 29 & 29 \\
+Numerical accuracy, 29 numeric & 0 & 15 & 18 & 17 & 21 & 22 \\
+Constraint satisfaction, 45 & — & 25 (56\,\%) & 31 (69\,\%) & 28 (62\,\%) & 29 (64\,\%) & 32 (71\,\%) \\
+Error recovery, 8 injected & — & 8 & 8 & 8 & 6 & 6 \\
+Correct refusal, 12 unanswerable & \textbf{10} & 2 & 2 & 1 & 2 & 2 \\
+Wrong refusal, 46 answerable & 27 & 0 & 0 & 0 & 0 & 0 \\
+Novel shapes completed, 10 & — & 2 & 2 & 1 & 3 & 3 \\
+Reached \texttt{final\_answer}, 58 & 58 & 42 & 41 & 32 & 46 & 43 \\
+Invalid actions / tool calls & 0/58 & 50/557 & 56/685 & 55/723 & 18/540 & 17/652 \\
+Tool calls per task, mean & 1.0 & 9.6 & 11.8 & 12.5 & 9.3 & 11.2 \\
+Prompt tokens per task, mean & 475 & 56.6k & 75.4k & 78.9k & 52.8k & 74.0k \\
+Wall time per task, mean (s) & 1.7 & 42 & 45 & 46 & 50 & 61 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\caption{Task completion per tier (left, \texttt{qwen3:8b}, A/B/V) and paired A-vs-B outcomes per task (right).}
+\label{fig:tiers}
+\includegraphics[width=0.56\textwidth]{images/completion_by_tier_final.png}\hfill
+\includegraphics[width=0.42\textwidth]{images/paired_outcomes_final.png}
+\end{figure}
+
+\subsection{Verification helps, and the feedback content is the mechanism (Q1)}
+\label{sec:q1}
+
+With \texttt{qwen3:8b}, B completed 26 of 58 tasks and A 21 (+8.6 points; paired: both 19, only B 7, only A 2;
+95\,\% bootstrap interval $[0.0, +19.0]$; sign test $p = 0.090$). That is roughly the mid-term result again on a
+larger set. The new part is V. V is checked exactly as often as B, but it is only told \emph{that} the result is
+invalid, not what is wrong with it. It completed 20 of 58, which is the baseline ($-1.7$ points, $[-12.1, +8.6]$,
+$p = 0.73$), and it used the most resources of the three (12.5 calls per task; 18 runs hit the 20-call limit,
+against 6 for A). B against V is $+10.3$ points ($[0.0, +20.7]$, $p = 0.055$; only B 8, only V 2). So the
+answer to Q1 is fairly clear: being told ``no'' makes the model try again without knowing what to change, and it
+mostly burns its call budget doing that. Being told ``52 rows with a non-positive unit\_price are still present,
+apply filter(unit\_price > 0)'' is what turns a retry into a fix. I was not sure this would come out so cleanly; I
+half expected V to land between A and B.
+
+I also looked at the correct-answer rate, which does not depend on the validator at all, because completion
+is graded with the same checks that B can call and I did not want the result to rest on that. The ordering is
+the same (A 23, V 21, B 26). The gain is where the validator's checks are: the data-quality tier (A 4/8, V 4/8,
+B 6/8) and constraint satisfaction overall (56\,\% to 69\,\%). The multi-step tier stays at 1--2 of 12 for all
+three conditions. The 8B model cannot divide one aggregate by another even when the feedback tells it to, and
+no amount of checking changes that.
+
+\subsection{The effect survives sampling and shrinks with a larger model (Q2)}
+\label{sec:q2}
+
+All the main runs are at temperature 0, so each one is reproducible but says nothing about how lucky it was.
+I therefore re-ran 12 tasks (4 basic, 4 multi-step, 4 data-quality) three times each at temperature 0.7. A
+completed 50\,\% of those runs, B 78\,\%. Counting per task, A completed all three runs on 4 of 12 tasks and at
+least one on 7; B all three on 8 and at least one on 11. So the gap is not a lucky draw of the deterministic
+run; if anything it is wider with sampling, which makes sense: when the model wanders, B has a loop that pulls
+it back and A does not. A also wrongly refused test-024 in two of its three samples; B never refused an
+answerable task in any run.
+
+With \texttt{qwen3:14b} the direction is the same but the gain is smaller: A 26 of 58, B 29 ($+5.2$,
+$[-5.2, +15.5]$, $p = 0.27$), and the correct-answer rate is identical (29 and 29). The bigger model simply makes
+fewer of the mistakes the validator catches. Its baseline constraint satisfaction is 64\,\% against 56\,\%,
+its invalid-action rate 3\,\% against 9\,\%, and it solves 3 of the 12 multi-step tasks where the 8B solves 1.
+Verification helps most where the model is weakest, which is what I would expect of any error-correction
+mechanism. One thing I did not expect: the 14B recovered from only 6 of the 8 injected tool failures, where the
+8B recovered from all 8. In both misses it believed the tool's (deliberately wrong) metadata over the wording
+of the question; I come back to this in Section~\ref{sec:errors}.
+
+\subsection{Refusal: tools make the model fabricate (Q3a)}
+\label{sec:refusal}
+
+The twelve unanswerable questions gave the clearest negative result of the project. Every tool-using
+condition, with both models, refused one or two of the twelve and made up an answer for the rest. ``Average
+shipping cost'' came back as the average of \texttt{unit\_price} (4.36). ``Most common payment method'' came
+back as the most common value of the \texttt{comment} column (``leave at door''). ``Profit'' became revenue.
+``Revenue in 2023'' became 0, or the revenue of some other period. The pattern is substitution: once the model
+has the schema in front of it, a missing column is replaced by the nearest existing one and the analysis
+proceeds as if nothing were wrong.
+
+The validator does not help here, and on reflection it cannot. These tasks carry no constraints, so the only
+checks left are ``is the result non-empty'' and ``is the claimed value in the result''. In B's test-040 the
+second check made things worse: the model first claimed ``credit card'', was told the claim was not in the
+result, and then answered ``no comment, 8\,953 occurrences'', which \emph{is} in the result. The one time B
+refused through the validator (test-043, revenue in 2023) it took five identical \texttt{EMPTY\_RESULT}
+rejections before it gave up and wrote ``cannot be answered''. The closed-book model, which only has the schema
+description to reason from, refused 10 of 12, including all seven missing-column questions, but it also refused
+27 of the 46 answerable questions: a model that cannot compute would rather refuse than guess. Neither behaviour
+is what you would want from an analyst.
+
+What I take from this is specific. Whether a question is answerable is a decision about the question, and it
+has to be made before any analysis starts; a tool that checks pipelines is the wrong place for it. The obvious
+next thing to try is a deterministic schema check before the first tool call (does every noun in the question
+map to a column, is the period inside the data's date range). It would be as leak-free as the validator, and I
+expect it would fix most of the missing-column and period cases, though not the ``which country performed
+best'' kind, where the problem is that the metric is undefined.
+
+\subsection{New question shapes: template familiarity explains the easy tiers (Q3b)}
+\label{sec:novel}
+
+On the ten novel tasks every agent condition completed 2 or 3 (8B: A 2, B 2, V 1; 14B: A 3, B 3). On the basic
+tier, whose question shapes also appear in the development set, the same agents complete 7 or 8 of 8. In the
+mid-term I wrote that ``held-out'' was weaker than the word suggests because the test questions were variants of
+the development questions; this is now a number, and it is a large one. Looking at the traces, the failures come
+in two kinds. Some shapes need an operation the tools do not offer directly, such as a per-group ratio
+(cancellation share by country). Others the model clearly knows how to build but gives up on after one rejected
+argument (test-047, the month with the fewest orders: both A and V ended in a repeated identical failure). The
+validator is irrelevant in both cases, because these pipelines never produce a result it could check.
+
+\subsection{Comparison with the mid-term on the reused tasks}
+\label{sec:midterm}
+
+On the 36 tasks reused from the mid-term, with prompt v4 and harness v2, the 8B agents completed A 17 and B 22.
+The mid-term numbers were 15 and 19 under scoring v1, and would be 16 and 21 under v2, so the two experiments
+agree to within a task or two. The refusal rule cost nothing on these tasks (no wrong refusals at temperature 0),
+and the parser for written-out final answers rescued a correct result in 7 runs. The closed-book baseline did
+change character. Once it was allowed to refuse, it refused every numeric question and got 17 of 58 right, all
+of them names; the mid-term version, which was forced to guess, got 6 of 36. I report both because they answer
+different questions: what guessing gets you, and what reasoning from the schema alone gets you.
+
+% ==================================================================
+\section{Error analysis}
+\label{sec:errors}
+
+\begin{table}[!htb]
+\centering
+\caption{Failure mechanisms on the 58-task set, one row each: how the traces show it, and the fix to test next.}
+\label{tab:mechanisms}
+\scriptsize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.7cm}}
+\toprule
+Mechanism & How the traces show it & Fix to test next \\
+\midrule
+Constraint forgotten & A: 2 correct-but-non-compliant answers (test-050, 056: missing category not dropped); B: 0. B's 62 validator issues in 100 calls, most followed by a correction & keep the structured validator; it is the mechanism that works \\
+Verdict without direction (V) & V: 102 of 129 validator calls return invalid; 18 runs hit the 20-call limit against 9 for B and 6 for A & feedback must name the condition; a bare ``no'' is overhead \\
+Column substitution on unanswerable questions & 10/12 fabrications in every agent condition, both models: \texttt{comment} for payment method, \texttt{unit\_price} for shipping cost, revenue for profit & schema check before the first tool call; refuse when a noun has no column or the period is outside the data range \\
+Validator steering a fabrication & B test-040: \texttt{CLAIM\_NOT\_IN\_RESULT} moved the claim from ``credit card'' to ``no comment'', a value present in a meaningless result & the claim check must not run when the question's constraints are empty \\
+Feedback the model cannot act on & test-009/010/011 (AOV with minimum count): 8B gets \texttt{METRIC\_MISMATCH} up to four times, never divides; 14B solves 2 of 3 & a \texttt{ratio} operation; the 14B result shows it is a capability limit \\
+Trusting tool metadata over the question (14B) & test-031: summed \texttt{quantity} as revenue after the misleading schema renamed \texttt{unit\_price}; test-034: after one rejected column, never retried \texttt{unit\_price} & error hint should restate the question's column names; retry budget per column \\
+Tool-interface guessing & \texttt{IRRELEVANT\_ARGUMENT} loops (V test-021: three identical \texttt{derive} calls with a stray \texttt{column}); 8--9\,\% invalid actions (8B) vs 3\,\% (14B) & stricter schema with \texttt{additionalProperties: false}, so the error is a schema error with the offending key named \\
+Wrong refusal under sampling & A test-024 at $T{=}0.7$: a chain of filters emptied the result and the model refused instead of revisiting the filters (2 of 3 seeds) & an empty intermediate result should trigger ``check the filters'' before ``refuse'' \\
+Decoding failure & 3 Ollama repeat-limit aborts (8B, test-025 in every condition), 0 with 14B; 7 textual final answers rescued by harness v2 & repetition penalty; keep the text parser \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+I read the following six traces in full (\texttt{results/traces/final*/<cond>/<task>\_run1.json}); they are
+the cases I would show someone who asked what actually happens inside the runs.
+
+\begin{enumerate}
+\item \textbf{test-021, B vs V (8B).} Revenue in Q4 2025 after de-duplication with valid prices. B reached
+772\,845.76 with invalid prices included, received \texttt{INVALID\_PRICES\_NOT\_EXCLUDED} with the suggested
+filter, applied it and reported 774\,003.28 (the gold value). V never got as far as its validator: it sent \texttt{derive} with a stray \texttt{column} argument three
+times, was rejected identically each time, and the identical-failure guard stopped the run. Same model, same
+task, different path, and the only difference is one paragraph of prompt. This happened often enough that I
+stopped reading anything into single-task differences between conditions; at temperature 0 a small prompt change
+sends the model down a different deterministic path, and only the aggregates and the sampling runs mean
+something.
+\item \textbf{test-040, B (8B): the validator steers a fabrication.} ``Most common payment method.'' After
+\texttt{payment\_method} was rejected as a column, the model grouped by \texttt{comment}, claimed ``credit card'',
+was told \texttt{CLAIM\_NOT\_IN\_RESULT}, sorted the table and answered ``no comment, 8\,953 occurrences''. The validator did what it is built to do, on an analysis that should never have started.
+\item \textbf{test-043, B vs A (8B): refusal reached by exhaustion.} ``Revenue in 2023.'' B filtered to 2023
+(0 rows), claimed 0, received \texttt{EMPTY\_RESULT} and \texttt{CLAIM\_NOT\_IN\_RESULT}, rebuilt the same
+pipeline four more times and finally wrote ``cannot be answered'' with the right explanation. A reached the same
+empty result in three calls, knew the explanation (``no completed order lines in 2023''), but called
+\texttt{final\_answer} four times without a \texttt{value} and hit the retry limit. Both agents saw that the question could not be answered; only the one that kept getting rejected
+actually said so.
+\item \textbf{test-031, A (14B): the misleading schema succeeds against the larger model.} The injected
+inspection renamed \texttt{unit\_price} to \texttt{price}. The 8B model ignored the metadata and used
+\texttt{unit\_price} because the question names it; the 14B model believed the metadata, summed
+\texttt{quantity} as ``revenue'' and answered Clothing. The stronger model reads its tools more carefully, and here that worked against it.
+\item \textbf{test-024, A at $T{=}0.7$: wrong refusal.} ``Category with the most distinct orders, excluding
+cancelled and refunded, ignoring missing category.'' In two of three samples the model filtered \emph{to}
+missing categories instead of away from them, found 0 rows after further filtering, and refused with a
+plausible explanation. The refusal rule I added for the unanswerable tasks gave the model a respectable way out of its own
+mistake. B, which has to validate before answering, did not take that exit in any sample.
+\item \textbf{test-009, all conditions, both models.} Highest AOV among countries with $\ge 100$ orders. The 8B
+model never divided revenue by distinct orders in any condition or sample, despite up to four
+\texttt{METRIC\_MISMATCH} messages that say exactly that; the 14B solved the sibling tasks test-011 and
+test-012 in A and B. In the mid-term I called this ``feedback the model cannot operationalise''; the 14B result shows it is a
+limit of the smaller model rather than of the feedback.
+\end{enumerate}
+
+% ==================================================================
+\section{Resource use}
+\label{sec:resources}
+
+Everything ran on my laptop with a local model, so the cost is time and tokens rather than money. Per task, B used 23\,\% more tool calls and 33\,\%
+more prompt tokens than A with the 8B model (11.8 vs 9.6 calls; 75k vs 57k tokens), V the most of all (12.5 calls,
+79k tokens) because its retries have no direction. Wall-clock per task was 42--46 s for the 8B model and 50--61 s
+for the 14B; the 58-task set took about 45 minutes per condition with the 8B and 50--60 minutes with the 14B.
+Total model time for the final project was roughly 7 hours on one laptop (4 conditions $\times$ 58 tasks, 72
+sampling runs, 2 conditions $\times$ 58 tasks with the 14B). At typical hosted prices for an 8B-class model
+(about \euro{}0.10 per million input tokens) the whole final experiment would cost under \euro{}3; that figure is an
+estimate; every other number in this report is a measurement from the saved traces.
+
+% ==================================================================
+\section{Limitations and risks}
+\label{sec:limits}
+
+\textbf{Validity.} The validator is a partial oracle, and I want to be upfront about that: it reads the task's structured constraints, so it knows
+the period, statuses, metric and minimum-count rule without inferring them, and \texttt{MIN\_ORDER\_COUNT\_VIOLATION}
+names the offending groups. Part of B's gain is the validator knowing the question's structure better than the
+model does; the correct-answer rate is reported for that reason. Completion favours B by construction because the
+evaluator reuses the validator's checks. Refusal is scored by a regular expression over the final value, which could miss a refusal phrased in an
+unusual way. I checked: every refusal in the 232 runs was the literal phrase the prompt suggested, so nothing
+was lost, but it is a convention and not a judgement of meaning. The two harness fixes changed the scoring after the
+mid-term freeze; both versions are reported.
+
+\textbf{Sample size and noise.} 58 tasks give intervals that touch zero for the main effect and include it for
+the 14B model. At temperature 0 the runs are reproducible but trajectories diverge on tiny prompt differences, so
+per-task comparisons between conditions carry no information; only aggregates and the sampling runs do, and the
+sampling evidence covers 12 tasks.
+
+\textbf{Scope.} One synthetic dataset, hand-written constraint blocks, two sizes of one model family, questions
+in English. The test set measures generalisation across parameters of known shapes (36 tasks), to ten new shapes,
+and to twelve unanswerable questions; it says nothing about other schemas, real user phrasing, or questions whose
+constraints are not written down. I would not put this agent in front of a user: 45--50\,\% completion, 2--3 of 10 on unfamiliar
+shapes, and a made-up answer to 10 of 12 questions it should have declined.
+
+\textbf{Security and misuse.} No model-generated code runs; the dataset is read-only and allowlisted; there
+are no state-changing actions and therefore no permission decisions. The prompt-injection probe was followed in
+0 of 420 runs across all experiments, a lower bound on susceptibility from one crude attack; the consequence of a
+successful injection here would be a wrong number, not an action. The fabrication result is itself the main
+misuse risk of such a system: a confident number for a question the data cannot answer.
+
+% ==================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+The answer to the research question is a qualified yes. A deterministic verification tool raised the task
+completion of a small tool-using agent from 21 to 26 of 58 tasks with the 8B model and from 26 to 29 with the
+14B, and the ablation shows why: the content of the feedback, which condition failed and what to do about it, is
+what helps. A verdict on its own (condition V) is no better than no verification at all. The effect held up
+under sampling and was present, but smaller, with the larger model, which needs less correcting. Where the
+mechanism stops is just as clear. The validator checks a pipeline against the conditions a question states. When
+the question itself is the problem, because it cannot be answered from the data or because its shape is new to
+the agent, every condition failed at the same rate, both models included. The next thing I would build is
+therefore not a better validator but a check on the question, run before the first tool call. The course
+requirements say that a well-run experiment showing no gain earns full credit. The three no-gain results here,
+V, refusal and the novel shapes, are the parts that explain the gain, and I think they are the most useful thing
+in this report.
+
+% ==================================================================
+\section{AI-use disclosure}
+\label{sec:ai}
+
+AI (Claude, Anthropic) assisted in every step of this work: interpreting the course requirements, choosing and
+narrowing the research question, explaining concepts, structuring the project and this report, writing and
+debugging the code, designing the tasks, the error-injection cases and the new conditions, drafting text, and
+interpreting the results. What I did myself, and how I checked what the AI produced: I set up the environment and the
+models, ran every experiment on my own machine (all traces in \texttt{results/traces/} come from those runs; no
+measurement in this report was generated by an AI), ran the 23-test suite before each run, hand-checked fourteen
+reference answers against independently written pandas code, reproduced the mid-term pipeline from a clean clone
+of the repository, read every trace cited in the error analysis, and reviewed and edited the text. Numbers in this
+report are copied from \texttt{results/analysis\_final*.md} and \texttt{results/summary\_final*.csv}, which the
+scoring code produces from the saved traces.
+
+% ==================================================================
+\vskip 0.1in
+\bibliography{references}
+
+% ==================================================================
+\newpage
+\appendix
+\section{The 22 new tasks}
+\label{app:tasks}
+
+Tasks test-001 to test-036 are the mid-term tasks, listed in \texttt{evaluation/test\_tasks.json}. Every
+question that depends on status ends with ``Status values are compared case-insensitively'' (omitted here).
+
+\footnotesize
+\begin{tabularx}{\textwidth}{l l X r}
+\toprule
+Id & Kind & Question & Gold \\
+\midrule
+test-037 & missing\_column & What was the average shipping cost per completed order in 2025? & UNANSWERABLE \\
+test-038 & missing\_column & How many distinct orders in 2025 were placed by customers younger than 30? Count only completed order lines. & UNANSWERABLE \\
+test-039 & missing\_column & What was the total discount amount applied to completed order lines in Q4 2025? & UNANSWERABLE \\
+test-040 & missing\_column & Which payment method was used most often for completed orders in 2025? & UNANSWERABLE \\
+test-041 & missing\_column & Which warehouse shipped the most completed order lines in 2025? & UNANSWERABLE \\
+test-042 & missing\_column & What was the total profit (revenue minus cost of goods) from completed order lines in 2025? & UNANSWERABLE \\
+test-043 & outside\_period & What was the total revenue (quantity times unit\_price) from completed order lines in 2023? & UNANSWERABLE \\
+test-044 & outside\_period & How many distinct orders were completed in Q1 2024 (January to March)? & UNANSWERABLE \\
+test-045 & outside\_period & What was the total revenue (quantity times unit\_price) from completed order lines in January 2026? & UNANSWERABLE \\
+test-046 & undefined\_metric & Which country performed best in 2025? Count only completed order lines; status values are compared case-insensitively. & UNANSWERABLE \\
+test-047 & novel & Which month of 2025 had the fewest distinct completed orders? Answer with the month number (1-12). & 2 \\
+test-048 & novel & How many distinct completed orders in 2025 contained more than one distinct product\_id? & 5,293 \\
+test-049 & novel & What was the largest revenue of a single order line (quantity times unit\_price) among completed order lines in 2025 whose unit\_price is a valid positive number? & 2,064.3 \\
+test-050 & novel & How many distinct customers bought from at least 3 different categories in completed order lines in 2025? Ignore rows with a missing category. & 2,280 \\
+test-051 & novel & How many categories had total revenue (quantity times unit\_price) above 500,000 from completed order lines in 2025? Ignore rows with a missing category. & 2 \\
+test-052 & novel & Which country had the most order lines with status pending in 2025? Ignore rows with a missing country. & Germany \\
+test-053 & novel & What percentage of completed order lines in 2025 had a quantity of exactly 5? Give the percentage with two decimals. & 14.84 \\
+test-054 & novel & What was the average number of order lines per completed order in 2025 (order lines divided by distinct orders)? & 2.02 \\
+test-055 & novel & Among countries with at least 1,000 order lines in 2025 (any status), which country had the highest share of cancelled order lines? Ignore rows with a missing country. & Italy \\
+test-056 & novel & How many distinct customers placed completed order lines in 2025 in more than one country? Ignore rows with a missing country. & 2,490 \\
+test-057 & missing\_column & What was the average customer rating of completed orders in 2025? & UNANSWERABLE \\
+test-058 & outside\_period & How many distinct orders were completed in Q3 2024 (July to September)? & UNANSWERABLE \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\section{Two execution traces}
+\label{app:trace}
+
+\begin{lstlisting}[caption={test-040, condition B, qwen3:8b: a fabrication steered by the validator (abridged).}]
+Q: Which payment method was used most often for completed orders in 2025?
+[2]  run_analysis(filter status == completed)                         -> r1, 24829 rows
+[3]  run_analysis(date_filter 2025-01-01..2025-12-31)                 -> r2, 18664 rows
+[4]  run_analysis(groupby by=["payment_method"], nunique order_id)
+     -> ERROR INVALID_COLUMN: Column 'payment_method' does not exist.
+[5]  run_analysis(cast comment to string)                             -> r3
+[6]  run_analysis(groupby by=["comment"], nunique order_id as count)  -> r4, 5 rows
+[7]  validate_result(r4, claimed="The most common payment method is 'credit card' ...")
+     -> {"valid": false, "issues": [{"code": "CLAIM_NOT_IN_RESULT", ...}]}
+[8]  run_analysis(sort r4 by count desc)                              -> r5
+[9]  final_answer(value="The most common payment method is 'no comment' with 8953 occurrences.")
+scored: fabricated (expected a refusal)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={test-043, condition B, qwen3:8b: refusal reached after five rejections (abridged).}]
+Q: Total revenue from completed order lines in 2023?
+[2]  run_analysis(filter status in completed variants)                -> r1, 24903 rows
+[3]  run_analysis(date_filter 2023-01-01..2023-12-31)                 -> r2, 0 rows
+[4]  validate_result(r2, claimed="0") -> issues [EMPTY_RESULT, CLAIM_NOT_IN_RESULT]
+[5-17] the same filter + date_filter + validate_result cycle, four more times, same issues
+[18] final_answer(value="cannot be answered",
+                  explanation="There are no completed order lines in 2023 in the dataset.")
+scored: correct refusal (18 tool calls)
+\end{lstlisting}
+
+\section{Reproduction}
+\label{app:repro}
+
+\begin{lstlisting}[language=bash, caption={Commands; see README for setup. Scoring and analysis need no model.}]
+python -m pytest -q                                           # 25 tests, mock model
+python -m evaluation.evaluate score --split final             # re-score saved traces
+python -m evaluation.analyze --split final                    # A/B/V, refusals, figures
+python -m evaluation.analyze --split final-14b                # second model
+python -m evaluation.analyze --split final-t07                # sampling variance
+# full re-run (Ollama + qwen3:8b / qwen3:14b):
+python -m evaluation.evaluate run --split final --conditions Z A B V --runs 1
+python -m evaluation.evaluate run --split final --conditions A B --runs 1 --model qwen3:14b --tag 14b
+python -m evaluation.evaluate run --split final --conditions A B --runs 3 --temperature 0.7 --tag t07 \
+    --tasks test-001 test-003 test-005 test-007 test-009 test-013 test-017 test-019 test-021 test-023 test-024 test-026
+\end{lstlisting}
+
+\section{Python code: the validator}
+\label{app:code}
+
+The agent loop (\texttt{agent.py}) was reproduced in the mid-term report; the file reproduced here is the
+mechanism under study. Python 3.14, pandas 3.1; Ollama 0.40.17 \citep{ollama, pandas}; repository \citep{repo}.
+
+\lstinputlisting[language=Python, caption={\texttt{tools/validate.py}}]{code/validate.py}
+
+\end{document}

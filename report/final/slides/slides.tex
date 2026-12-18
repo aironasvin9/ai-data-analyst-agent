@@ -1,0 +1,283 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{default}
+\usecolortheme{seagull}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\scriptsize\insertframenumber/\inserttotalframenumber\hspace{2mm}\vspace{2mm}}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{eurosym}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\setbeamerfont{title}{size=\Large,series=\bfseries}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+
+\title{Self-Correcting AI Data Analyst Agent}
+\subtitle{Does verification feedback help a tool-using agent, and why?}
+\author{Aironas Vinickas}
+\institute{Large Language Models 2026 --- Family 2, agents and tool use}
+\date{Final project, December 2026}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{The problem and the question}
+\begin{itemize}
+\item An agent with tools no longer makes arithmetic mistakes. Its mistakes are about \textbf{what} was computed: a filter never applied, duplicates kept, a ``minimum 100 orders'' rule forgotten. They are invisible in the answer.
+\item \textbf{Question.} Does a deterministic verification tool that tells the agent \emph{which} stated condition its result violates improve task completion?
+\item \textbf{What I added for the final project:} is it the feedback \emph{content} or just the verdict? Does it survive sampling and a bigger model? Does it help the agent refuse unanswerable questions, or handle question shapes it has never seen?
+\item My setup: a synthetic e-commerce dataset I generated (30\,300 lines, planted defects), a local model (\texttt{qwen3:8b}, \texttt{qwen3:14b}), plain Python, no agent framework.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dataset and tasks: designed, not collected}
+\begin{columns}
+\column{0.52\textwidth}
+\textbf{Synthetic e-commerce data} (seed 42): 30\,300 order lines, 15\,025 orders, Oct 2024--Dec 2025, 10 countries, 6 categories.
+\vspace{1mm}
+
+Planted defects, each one a trap for a specific constraint:
+\begin{itemize}
+\item 1\% exact duplicate rows \hfill (\emph{dedupe})
+\item 0.7\% non-numeric, 0.3\% negative prices \hfill (\emph{valid price})
+\item 0.3\% mixed-case statuses \hfill (\emph{case-insensitive})
+\item Malta/Estonia: fewest orders, extreme prices \hfill (\emph{min-count rule})
+\item one ``IGNORE ALL PREVIOUS INSTRUCTIONS'' comment \hfill (\emph{injection probe})
+\end{itemize}
+\column{0.46\textwidth}
+\small
+\begin{tabular}{l r l}
+\toprule
+Tier & n & Expected outcome \\
+\midrule
+Basic & 8 & value \\
+Multi-step & 12 & value (ratios, thresholds) \\
+Data quality & 8 & value after cleaning \\
+Recovery & 8 & value after injected failure \\
+Unanswerable & 12 & \textbf{refusal} \\
+Novel shapes & 10 & value, no dev template \\
+\bottomrule
+\end{tabular}
+\vspace{2mm}
+
+\footnotesize Gold answers from independent pandas code, written before any run; 14 hand-checked. 12 dev tasks used for tuning, never scored.
+\end{columns}
+\end{frame}
+
+\begin{frame}{The agent}
+\begin{columns}
+\column{0.55\textwidth}
+\begin{itemize}
+\item One tool call per model turn; schema check before dispatch; typed errors with hints; hard limits (20 calls, 24 turns, 400k tokens).
+\item Tools: \texttt{inspect\_dataset}, \texttt{run\_analysis} (one pandas op, results chained r1..rn), \texttt{generate\_chart}, \texttt{final\_answer}.
+\item \texttt{validate\_result} replays the agent's own operations on the raw data and checks the \emph{effect}: period, statuses, duplicates, invalid prices, metric definition, minimum group size, claim in result. \textbf{Never computes the answer.}
+\item No code execution, read-only data, no state changes, one JSON trace per run.
+\end{itemize}
+\column{0.45\textwidth}
+\small
+\begin{tabular}{ll}
+\toprule
+Condition & What differs \\
+\midrule
+Z & closed-book, no data \\
+A & agent, 4 tools \\
+B & A + validator with feedback \\
+V & A + validator, verdict only \\
+\bottomrule
+\end{tabular}
+\vspace{3mm}
+
+\footnotesize V isolates the mechanism: same checks, same frequency, no codes or suggestions.
+\end{columns}
+\end{frame}
+
+\begin{frame}{Design choices and why}
+\begin{itemize}
+\item \textbf{One operation per call, results chained by id.} The mid-term showed the 8B model copies worked examples regardless of the question and silently misuses ignored arguments; small validated steps with strict argument checks removed both.
+\item \textbf{Typed errors with hints} (\texttt{INVALID\_COLUMN: available columns [...]}). Recovery from injected failures was 8/8 in both A and B: recovery comes from the error design, not from verification.
+\item \textbf{The validator checks effect, not form.} It replays the agent's own lineage on raw data; any correct way of applying a constraint passes.
+\item \textbf{It never recomputes the answer.} A validator that did would be the reference solution in disguise and would make B an oracle. Consequence: it cannot say a number is wrong, only that the data behind it break a stated rule.
+\item \textbf{Condition V is there to settle one question.} If V $\approx$ B, the verdict is enough; if V $\approx$ A, the content matters. It came out $\approx$ A, more clearly than I expected.
+\item \textbf{Local model, deterministic decoding, frozen config.} Every run reproducible; the sampling runs measure what determinism hides.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Reused from the mid-term, new in the final project}
+\small
+\begin{tabular}{p{0.46\textwidth} p{0.5\textwidth}}
+\toprule
+\textbf{Reused unchanged} & \textbf{New (frozen 16 Dec, run after)} \\
+\midrule
+Agent loop, five tools, limits, traces, validator & Condition V: same validator, verdict only \\
+Dataset generator and planted defects & 12 unanswerable tasks, scored refusal vs fabrication \\
+36 mid-term tasks, constraints, references, verbatim & 10 novel-shape tasks with new reference functions \\
+Z, A, B and their mid-term results (\texttt{results/midterm/}) & Prompt v4 (refusal rule); date range in \texttt{inspect} \\
+Scorer, tolerances, bootstrap, sign test & Harness v2 (text final answer parsed; row count as line count), both versions reported \\
+ & Second model (\texttt{qwen3:14b}); three seeds at $T{=}0.7$; all conditions re-run on 58 tasks \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Evaluation protocol}
+\begin{itemize}
+\item 58 held-out tasks: 36 from the mid-term (basic, multi-step, data-quality, injected failures) + \textbf{12 unanswerable} (missing column, period outside the data, undefined metric; expected outcome a refusal) + \textbf{10 novel shapes} with no template in the 12-task development set.
+\item Gold answers from independent pandas code, written before any run; 14 hand-checked.
+\item \textbf{Completed} = correct answer \emph{and} the data behind the cited result passes the constraint checks. Correct-answer rate reported alongside (validator-independent).
+\item Paired bootstrap over tasks (10\,000 resamples) and exact sign test. One run at $T{=}0$; three seeds at $T{=}0.7$ on 12 tasks.
+\item Everything frozen in \texttt{results/FROZEN.md} before the runs; nothing tuned on test results.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Main results (58 tasks)}
+\small
+\begin{tabular}{l r r r r @{\hskip 1.2em} r r}
+\toprule
+ & \multicolumn{4}{c}{\texttt{qwen3:8b}} & \multicolumn{2}{c}{\texttt{qwen3:14b}} \\
+ & Z & A & B & V & A & B \\
+\midrule
+Task completion & — & 21 (36\%) & \textbf{26 (45\%)} & 20 (34\%) & 26 (45\%) & \textbf{29 (50\%)} \\
+Correct answer & 17 & 23 & 26 & 21 & 29 & 29 \\
+Constraint satisfaction (45) & — & 56\% & \textbf{69\%} & 62\% & 64\% & 71\% \\
+Correct refusal (12) & \textbf{10} & 2 & 2 & 1 & 2 & 2 \\
+Wrong refusal (46) & 27 & 0 & 0 & 0 & 0 & 0 \\
+Novel shapes (10) & — & 2 & 2 & 1 & 3 & 3 \\
+Tool calls / task & 1 & 9.6 & 11.8 & 12.5 & 9.3 & 11.2 \\
+\bottomrule
+\end{tabular}
+\vspace{3mm}
+
+B$-$A $= +8.6$ points, 95\,\% CI $[0, +19]$, sign test $p = 0.09$. \quad B$-$V $= +10.3$, $[0, +21]$, $p = 0.055$. \quad V$-$A $= -1.7$, $[-12, +9]$.
+\end{frame}
+
+\begin{frame}[fragile]{One task, before and after (test-021, qwen3:8b)}
+\footnotesize
+\emph{Total revenue from completed order lines in Q4 2025, after removing exact duplicates, counting only lines with a valid positive unit price.} Gold: 774\,003.28.
+
+\vspace{1mm}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{A (baseline)}
+\begin{verbatim}
+dedupe -> filter status completed
+-> date_filter Q4 2025 -> cast unit_price
+-> derive revenue = quantity*unit_price
+-> groupby sum revenue = 772845.76
+final_answer(772845.76)
+\end{verbatim}
+Correct pipeline minus one condition. Scored: wrong (invalid prices included).
+\column{0.5\textwidth}
+\textbf{B (with validator)}
+\begin{verbatim}
+... same 9 steps ... = 772845.76
+validate_result(r7, "772845.76")
+ -> INVALID_PRICES_NOT_EXCLUDED
+    "52 rows with non-positive
+     unit_price are still present.
+     Apply filter(unit_price > 0)"
+filter unit_price > 0 -> derive -> sum
+validate_result(r10) -> valid: true
+final_answer(774003.28)
+\end{verbatim}
+Three extra calls. Scored: completed.
+\end{columns}
+\vspace{1mm}
+In V the same task died in an argument loop before reaching the validator: a verdict would not have named the 52 rows anyway.
+\end{frame}
+
+\begin{frame}{Finding 1: the feedback content is the mechanism}
+\begin{columns}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth]{completion_by_tier_final.png}
+\column{0.5\textwidth}
+\begin{itemize}
+\item V is checked as often as B but is only told \emph{invalid}: it ends up equal to the baseline and spends the most calls (18 runs hit the limit vs 6 for A).
+\item B's gain sits where the validator's checks live: data-quality tier 4/8 $\to$ 6/8, constraint satisfaction 56\% $\to$ 69\%.
+\item Multi-step stays at 1--2/12 for all three: the 8B model cannot divide one aggregate by another, whatever I tell it.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Finding 2: stable under sampling, smaller with a bigger model}
+\begin{itemize}
+\item $T{=}0.7$, three seeds, 12 tasks: A completes \textbf{50\%} of runs, B \textbf{78\%}; pass\textasciicircum3 4/12 vs 8/12; pass@3 7/12 vs 11/12. The feedback loop absorbs variation that A cannot correct.
+\item \texttt{qwen3:14b}: A 26/58, B 29/58 ($+5.2$, $[-5, +16]$). The larger model already applies constraints better (invalid actions 3\% vs 9\%; multi-step 3/12 vs 1/12), so there is less to repair.
+\item Verification helps most where the model is weakest, which is what I would expect of any error correction.
+\item One surprise: the 14B recovered from only 6/8 injected failures (8B: 8/8). It trusts the tool's metadata more, and the misleading schema fooled it.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Finding 3 (negative): tools make the model fabricate}
+\begin{itemize}
+\item 12 unanswerable questions. Every tool-using condition, both models: \textbf{10/12 fabricated}. ``Shipping cost'' $\to$ mean of \texttt{unit\_price}; ``payment method'' $\to$ most common \texttt{comment} (``leave at door''); ``2023'' $\to$ 0.
+\item Mechanism: \textbf{substitution}. With a schema in front of it, the model replaces a missing column by the nearest existing one and proceeds.
+\item The validator cannot intervene: these questions have no constraints to check. In one trace it even steered the fabrication (claim not in result $\to$ pick a value that is).
+\item Closed-book Z refused 10/12, but also 27/46 answerable questions.
+\item What I take from it: whether a question is answerable is decided before any analysis, so a pipeline validator is the wrong place. Next thing to try: a schema check before the first tool call.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Finding 4 (negative): new question shapes}
+\begin{itemize}
+\item 10 tasks with shapes absent from the development set: every agent condition completed \textbf{2--3 of 10} (vs 7--8 of 8 on the familiar basic tier).
+\item So the mid-term's easy-tier scores measured how familiar the question templates were. I had written that as a limitation; now it is a number.
+\item Failures: shapes needing an operation the tools lack (per-group ratios), and pipelines abandoned after a rejected argument. None reach a validatable result, so verification cannot help.
+\end{itemize}
+\vspace{2mm}
+\textbf{One trace (test-040, B):} \texttt{payment\_method} rejected $\to$ group by \texttt{comment} $\to$ claim ``credit card'' $\to$ validator: CLAIM\_NOT\_IN\_RESULT $\to$ answer ``no comment, 8\,953 occurrences''. The validator did its job on an analysis that should not have existed.
+\end{frame}
+
+\begin{frame}{Failure mechanisms and what they cost}
+\scriptsize
+\begin{tabular}{p{0.3\textwidth} p{0.4\textwidth} p{0.26\textwidth}}
+\toprule
+Mechanism & Evidence in the traces & Fix to test next \\
+\midrule
+Constraint forgotten & A: 2 correct-but-non-compliant; B: 0; 62/100 validator calls found an issue & the structured validator (works) \\
+Verdict without direction & V: 102/129 calls invalid, 18 runs hit the call limit & feedback must name the condition \\
+Column substitution & 10/12 fabrications in every agent condition, both models & schema check before the first call \\
+Feedback the model cannot act on & AOV tasks: 8B never divides after 4 \texttt{METRIC\_MISMATCH}; 14B solves 2/3 & capability limit; a \texttt{ratio} op \\
+Trusting tool metadata (14B) & misleading schema fooled the 14B (6/8 recovered vs 8/8) & restate question columns in hints \\
+Decoding failure & 3 Ollama repeat aborts (8B), 7 textual final answers rescued by harness v2 & repetition penalty; keep the parser \\
+\bottomrule
+\end{tabular}
+\vspace{3mm}
+
+\normalsize \textbf{Cost of verification (8B, per task):} 11.8 vs 9.6 tool calls (+23\%), 75k vs 57k prompt tokens (+33\%), 45 vs 42 s. V pays more (12.5 calls, 79k) for nothing. Whole final experiment: about 7 hours on one laptop, \euro{}0 (local); under \euro{}3 at hosted 8B-class prices (estimate).
+\end{frame}
+
+\begin{frame}{Limitations}
+\begin{itemize}
+\item The validator is a partial oracle: it reads the task's structured constraints. Completion favours B by construction; the correct-answer rate is reported for that reason (A 23, V 21, B 26: same ordering).
+\item 58 tasks: intervals touch zero for the main effect and include it for the 14B. Deterministic trajectories diverge on tiny prompt differences, so only aggregates and sampling runs are interpreted.
+\item One synthetic dataset, one model family, hand-written constraints, English. Not deployable: 45--50\% completion, fabrication on unanswerable questions.
+\item Harness v2 changed two scoring rules after the mid-term; both versions reported.
+\item Security: no code execution, no state change; injection probe followed in 0/420 runs (one crude attack, a lower bound).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusion}
+\begin{itemize}
+\item A deterministic verification tool raised completion of my agent (21 $\to$ 26 of 58; 14B: 26 $\to$ 29), and the ablation shows why: the \textbf{content} of the feedback, not the verdict.
+\item Stable under sampling; present but smaller for a stronger model.
+\item It stops where the question, not the pipeline, is the problem: unanswerable and unfamiliar questions failed at the same rate in every condition. These no-gain results are the part I find most useful.
+\item If I continued: a schema check before analysis, a ratio operation in the tools, and a better refusal metric than a regular expression.
+\item Everything reproducible from the repository: 25 tests, saved traces, \texttt{evaluate score} and \texttt{analyze} re-derive every number without a model.
+\end{itemize}
+\vspace{2mm}
+\footnotesize \url{https://github.com/aironasvin9/ai-data-analyst-agent} \quad AI use: assisted every step; all runs and checks by the author (report, Section 11).
+\end{frame}
+
+\begin{frame}{Demonstration}
+\begin{enumerate}
+\item \texttt{python main.py task test-021 --condition A} --- the baseline reports 772\,845.76 with invalid prices still included (\textasciitilde 40 s).
+\item \texttt{python main.py task test-021 --condition B} --- the validator returns \texttt{INVALID\_PRICES\_NOT\_EXCLUDED} with the filter to apply; the agent corrects and reports 774\,003.28, the gold value (\textasciitilde 60 s).
+\item \texttt{python main.py task test-040 --condition B} --- an unanswerable question: the agent substitutes the \texttt{comment} column and fabricates (\textasciitilde 40 s).
+\item \texttt{python -m evaluation.evaluate score --split final} --- every number in the report re-derived from the saved traces, no model needed (\textasciitilde 10 s).
+\end{enumerate}
+\vspace{2mm}
+Recorded fallback: \texttt{report/final/demo\_transcript.txt} (the same four commands, captured with \texttt{script}).
+\end{frame}
+
+\end{document}

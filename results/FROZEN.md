@@ -56,4 +56,12 @@ run from scratch so that every condition sees the same prompt and tools:
 | Not re-tuned | no development runs were made with v4 before the final runs; the refusal rule and the date range were written once and frozen. The dev split was not re-run |
 
 Conditions run on the final split: Z, A, B, V with qwen3:8b; A, B with qwen3:14b; one run per task per condition at
-temperature 0, plus the three-seed sampling runs above. The 23 tests pass without a model.
+temperature 0, plus the three-seed sampling runs above. The 25 tests pass without a model.
+
+## Final runs completed (17 December 2026)
+
+All runs listed above were made on 16-17 December with the frozen configuration; no setting was changed between or
+after them. Results: `results/analysis_final.md` (8B: Z, A, B, V), `results/analysis_final-14b.md` (14B: A, B),
+`results/analysis_final-t07.md` (8B, A and B, three seeds at temperature 0.7). Three 8B runs ended in the Ollama
+repeat-limit abort (test-025 in A, B and V), reported as model failures. Seven 8B runs and eleven sampling runs used
+the textual final_answer parser of harness v2; none with the 14B. The final report is `report/final/final_report.pdf`.

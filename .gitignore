@@ -12,3 +12,14 @@ report/**/*.blg
 report/**/*.out
 report/**/*.fls
 report/**/*.fdb_latexmk
+
+# latex/beamer build files
+*.snm
+*.nav
+*.vrb
+*.bbl
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz

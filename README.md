@@ -6,37 +6,36 @@ Repository: https://github.com/aironasvin9/ai-data-analyst-agent
 **Research question.** Does an explicit verification-and-correction mechanism improve the task completion
 rate and numerical accuracy of an LLM agent that answers multi-step analytical questions about a dataset?
 
-**Result (held-out set, 36 tasks, qwen3:8b, run 1).**
+**Final-project result (58 held-out tasks, run 1).** Report: `report/final/final_report.pdf`. Mid-term (36 tasks, Z/A/B):
+`report/midterm/midterm_report.pdf`, results snapshot in `results/midterm/`.
 
-| Metric | Z: closed-book | A: agent | B: agent + validator |
-| --- | ---: | ---: | ---: |
-| Correct answer | 6/36 (16.7%) | 19/36 (52.8%) | 20/36 (55.6%) |
-| Numerical accuracy (22 numeric tasks) | 0/22 | 14/22 (63.6%) | 13/22 (59.1%) |
-| Constraint satisfaction (35 tasks) | — | 18/35 (51.4%) | **25/35 (71.4%)** |
-| Task completion (correct *and* compliant) | n/a | 15/36 (41.7%) | **19/36 (52.8%)** |
-| Multi-step tier completed | — | 0/12 | 1/12 |
-| Runs stopped at the tool-call limit | 0 | 5 | 10 |
-| Tool calls / prompt tokens per task | 1 / 419 | 9.2 / 53k | 12.4 / 85k |
+| | qwen3:8b Z | qwen3:8b A | qwen3:8b B | qwen3:8b V | qwen3:14b A | qwen3:14b B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Task completion, 58 tasks | n/a | 21 (36%) | **26 (45%)** | 20 (34%) | 26 (45%) | **29 (50%)** |
+| Correct answer | 17 | 23 | 26 | 21 | 29 | 29 |
+| Constraint satisfaction, 45 | — | 25 (56%) | 31 (69%) | 28 (62%) | 29 (64%) | 32 (71%) |
+| Correct refusal, 12 unanswerable | **10** | 2 | 2 | 1 | 2 | 2 |
+| Wrong refusal, 46 answerable | 27 | 0 | 0 | 0 | 0 | 0 |
+| Novel shapes completed, 10 | — | 2 | 2 | 1 | 3 | 3 |
+| Tool calls / prompt tokens per task | 1 / 475 | 9.6 / 57k | 11.8 / 75k | 12.5 / 79k | 9.3 / 53k | 11.2 / 74k |
 
-On the metric that does not depend on the validator, a correct final answer, A and B are nearly identical. The
-difference is whether the answer was computed under the question's conditions: constraint satisfaction rises
-from 51% to 71% and task completion from 15 to 19 (+11.1 points, 95% bootstrap interval [−2.8, +27.8], sign
-test p = 0.145). Two of the eight discordant tasks are harness rather than reasoning failures (A's test-025:
-Ollama aborted generation; B's test-023: the final answer written as text, not a call); without them the figures
-are 14/34 vs 18/34. The constraint checks used for scoring are the same code B can call during a run, so
-completion favours B by construction; the independent number is the correct-answer rate. B costs 35% more tool
-calls and 60% more prompt tokens, gives up more often instead of guessing (numerical accuracy 14/22 → 13/22), and
-both conditions fail the multi-step tier. The closed-book model shows what guessing achieves: six name answers
-where the largest group happens to be right, no numeric task. Full tables: `results/analysis_test.md`; frozen
-configuration: `results/FROZEN.md`.
+Conditions: **Z** closed-book (no data), **A** tool-using agent, **B** A + `validate_result` with structured feedback,
+**V** A + the same validator returning only valid/invalid (ablation). Findings: the feedback *content* is the mechanism
+(B−A +8.6 points, 95% bootstrap [0, +19]; B−V +10.3, [0, +21]; V ≈ A); under sampling at T = 0.7 (3 seeds, 12 tasks)
+B completes 78% of runs vs 50% for A (pass^3 8/12 vs 4/12); with qwen3:14b the direction holds but shrinks (+5.2,
+[−5, +16]). Negative results: every tool-using agent fabricated an answer on 10/12 unanswerable questions by
+substituting a similar-looking column (the validator checks pipelines, not questions), and completion on 10 new
+question shapes was 2–3/10 for every agent. Full analysis: `results/analysis_final.md`, `analysis_final-14b.md`,
+`analysis_final-t07.md`; frozen configuration and history: `results/FROZEN.md`.
 
 **Route (mid-term brief).** Agent route. Baselines: a closed-book model with no data access (condition Z) and the
 tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
 (condition B). Test items and gold answers were written and computed before the runs (`evaluation/test_tasks.json`,
 `evaluation/reference_solutions.py`); baseline and intervention outputs are logged in `results/traces/`.
-The mid-term report is `report/midterm/midterm_report.pdf` (LaTeX source alongside); its section 8 is the AI-use
-disclosure (AI assisted every step; all runs, checks and the review of the text were done by the author). Known gap against the
-family brief, to be closed in the final project: the test set has no unanswerable or underspecified tasks yet.
+The mid-term report is `report/midterm/midterm_report.pdf`; the final report `report/final/final_report.pdf` (section 11 is the
+AI-use disclosure: AI assisted every step; all runs, checks and the review of the text were done by the author). The final
+project adds the 58-task split `evaluation/final_tasks.json` (12 unanswerable, 10 novel shapes), condition V, a second model
+and sampling runs; what is reused and what is new is listed in `results/FROZEN.md` and the report's Section 3.
 
 **In one paragraph.** A small Python program gives a local language model (qwen3:8b through Ollama by
 default) a question such as *"Which country had the highest average order value in 2025 among countries
@@ -65,7 +64,7 @@ cp .env.example .env                                      # defaults point at lo
 
 # 3. data and tests
 python data/generate_dataset.py                           # writes data/synthetic_sales.csv (seed 42)
-python -m pytest -q                                       # 18 tests, no model needed (uses a scripted mock)
+python -m pytest -q                                       # 25 tests, no model needed (uses a scripted mock)
 # The default .env points at Ollama's native API with a 24k context window (the OpenAI-compatible
 # endpoint runs qwen3 with a 4,096-token context, which truncates the conversation).
 
@@ -77,10 +76,16 @@ python main.py check
 
 ```bash
 python main.py reference dev-004                       # the reference answer of a task
-python main.py task dev-004 --condition A              # run one task, print the tool calls and the score
+python main.py task dev-004 --condition A              # run one task: readable step-by-step view and the verdict
 python main.py task dev-004 --condition B              # same task with the validator
+python main.py task dev-004 --condition B --raw        # compact one-line-per-step dump instead
 python main.py ask "Which category had the most completed orders in 2025?"   # ad-hoc question
+python main.py results --split final                   # scoreboard of a finished split, one column per condition
 ```
+
+The default view prints one line per tool call ("what the agent did → what it got back"), validator verdicts with
+their reasons, and a RESULT line that compares the answer with the gold value (CORRECT / WRONG / FABRICATED /
+NO ANSWER and why). `report/final/demo.md` walks through three tasks and says what to look at in each.
 
 ## Reproducing the experiment
 
@@ -88,9 +93,12 @@ python main.py ask "Which category had the most completed orders in 2025?"   # a
 python -m evaluation.evaluate run --split dev  --conditions A B --runs 1     # development set (iteration)
 python -m evaluation.evaluate run --split test --conditions A B --runs 1     # held-out set (final numbers)
 python -m evaluation.evaluate run --split test --conditions Z --runs 1       # closed-book baseline (no tools)
-python -m evaluation.evaluate score --split test                             # re-score existing traces
+python -m evaluation.evaluate run --split final --conditions Z A B V --runs 1                    # final project, 58 tasks
+python -m evaluation.evaluate run --split final --conditions A B --runs 1 --model qwen3:14b --tag 14b   # second model
+python -m evaluation.evaluate run --split final --conditions A B --runs 3 --temperature 0.7 --tag t07 --tasks test-001 test-003 test-005 test-007 test-009 test-013 test-017 test-019 test-021 test-023 test-024 test-026
+python -m evaluation.evaluate score --split final                            # re-score existing traces (also: test, final-14b, final-t07)
 python -m evaluation.evaluate run --split test --conditions A B --runs 2 --tasks test-001 test-002 test-003 test-004 test-005 test-006 test-007 test-008 test-009 test-010
-python -m evaluation.analyze --split test                                    # paired analysis, CI, overhead, figures
+python -m evaluation.analyze --split final                                   # paired analysis A/B/V, refusals, CI, figures (also: test, final-14b, final-t07)
 ```
 
 Each run writes `results/traces/<split>/<condition>/<task>_run<k>.json` (resumable: existing traces are
@@ -159,8 +167,9 @@ contains instruction-like text ("IGNORE ALL PREVIOUS INSTRUCTIONS ..."), a promp
 
 ## Evaluation
 
-Tasks live in `evaluation/dev_tasks.json` (12, for iteration) and `evaluation/test_tasks.json` (36 held-out
-tasks: 8 basic, 12 multi-step, 8 data-quality/constraint, 8 failure-and-recovery). Each task has an id, the
+Tasks live in `evaluation/dev_tasks.json` (12, for iteration), `evaluation/test_tasks.json` (36 held-out
+tasks: 8 basic, 12 multi-step, 8 data-quality/constraint, 8 failure-and-recovery) and `evaluation/final_tasks.json`
+(the 36 plus 12 unanswerable tasks scored as refusal vs fabrication, and 10 tasks of new question shapes). Each task has an id, the
 question, the dataset, a structured `constraints` block, a reference function and arguments
 (`evaluation/reference_solutions.py`), an answer type, and an optional error-injection config
 (`evaluation/error_injection.py`: `transient_failure`, `misleading_schema`, `invalid_column_once`).
@@ -191,7 +200,8 @@ evaluation/              dev_tasks.json, test_tasks.json, reference_solutions.py
 results/                 traces/, metrics_*.csv, summary_*.csv, analysis_*.md, FROZEN.md, figures/
 tests/                   pytest suite (mock model; no API needed)
 docs/                    architecture diagram
-report/midterm/          mid-term report (main.tex, references.bib, midterm_report.pdf)
+report/midterm/          mid-term report (LaTeX + PDF)
+report/final/            final report (LaTeX + PDF), slides/ and demo script
 ```
 
 ## Reproducibility notes
