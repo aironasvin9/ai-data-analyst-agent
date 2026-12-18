@@ -32,7 +32,7 @@ question shapes was 2–3/10 for every agent. Full analysis: `results/analysis_f
 tool-using agent without verification (condition A); the one controlled change is the `validate_result` tool
 (condition B). Test items and gold answers were written and computed before the runs (`evaluation/test_tasks.json`,
 `evaluation/reference_solutions.py`); baseline and intervention outputs are logged in `results/traces/`.
-The mid-term report is `report/midterm/midterm_report.pdf`; the final report `report/final/final_report.pdf` (section 11 is the
+The mid-term report is `report/midterm/midterm_report.pdf`; the final report `report/final/final_report.pdf` (section 10 is the
 AI-use disclosure: AI assisted every step; all runs, checks and the review of the text were done by the author). The final
 project adds the 58-task split `evaluation/final_tasks.json` (12 unanswerable, 10 novel shapes), condition V, a second model
 and sampling runs; what is reused and what is new is listed in `results/FROZEN.md` and the report's Section 3.
@@ -201,7 +201,7 @@ results/                 traces/, metrics_*.csv, summary_*.csv, analysis_*.md, F
 tests/                   pytest suite (mock model; no API needed)
 docs/                    architecture diagram
 report/midterm/          mid-term report (LaTeX + PDF)
-report/final/            final report (LaTeX + PDF), slides/ and demo script
+report/final/            final report (LaTeX + PDF), slides/, demo guide, demo transcript and demo.mp4
 ```
 
 ## Reproducibility notes

@@ -6,6 +6,7 @@
 \usepackage{amsmath}
 \usepackage{hyperref}
 \usepackage{tabularx}
+\usepackage{longtable}
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -118,23 +119,6 @@ of every tool call. Success is scored by code against gold answers computed inde
 (Section~\ref{sec:protocol}).
 
 % ==================================================================
-\section{Related work}
-\label{sec:related}
-
-ReAct interleaves reasoning and tool actions in one loop \citep{yao2023react}; our agent keeps the loop but
-removes free-text reasoning, since the small local model narrates instead of acting when allowed to think aloud.
-Reflexion \citep{shinn2023reflexion} and Self-Refine \citep{madaan2023selfrefine} show that models improve when
-they receive feedback and retry; Huang et al.\ \citep{huang2024cannot} show that without \emph{external} feedback
-self-correction does not improve reasoning. Our validator is the external, deterministic feedback in that
-picture, and condition V tests how much of its effect is the feedback content. Toolformer \citep{schick2023toolformer} supplies the
-mechanics of structured tool calls. For evaluation, WebArena \citep{zhou2024webarena} grades agents by the resulting state rather than by their
-final sentence, and InfiAgent-DABench \citep{hu2024infiagent} evaluates data-analysis agents against
-closed-form answers; we follow both: completion is judged against an independent reference and the recorded
-pipeline, never against the model's own claim. pass\textasciicircum{}$k$ and pass@$k$ follow the
-Codex evaluation \citep{chen2021evaluating}. The course's agent unit \citep{llm2026lecture11} supplies the
-design rules we implement: validation before dispatch, typed errors, explicit limits, one trace per task.
-
-% ==================================================================
 \section{What is reused from the mid-term and what is new}
 \label{sec:reuse}
 
@@ -176,27 +160,27 @@ Condition B adds \texttt{validate\_result}; condition V keeps it but returns onl
 \begin{tikzpicture}[
   font=\small,
   box/.style={draw, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=5pt, fill=white},
-  tool/.style={box, fill=blue!5, minimum width=4.6cm},
+  tool/.style={box, fill=blue!5, minimum width=5.0cm, anchor=west},
   data/.style={box, fill=gray!10},
   arr/.style={-{Latex[length=2mm]}, thick}]
   \node[data] (task) at (0,0) {Task JSON\\question + constraints};
-  \node[box] (llm) at (4.6,0) {LLM (\texttt{qwen3:8b} / \texttt{14b})\\proposes one tool call};
-  \node[box] (val) at (9.4,0) {Schema check\\typed error or dispatch};
-  \node[tool] (ins) at (14.6,2.6) {\texttt{inspect\_dataset}\\columns, profile, date range};
-  \node[tool] (run) at (14.6,1.4) {\texttt{run\_analysis}: one pandas op,\\results r1..rn (lineage kept)};
-  \node[tool, draw=red!60!black, thick, dashed] (vr) at (14.6,0.1) {\texttt{validate\_result}\\\textbf{B: issues + suggestions; V: verdict only}};
-  \node[tool] (ch) at (14.6,-1.1) {\texttt{generate\_chart}};
-  \node[tool] (fa) at (14.6,-2.2) {\texttt{final\_answer} (value or refusal)};
-  \node[data] (csv) at (9.4,2.6) {\texttt{synthetic\_sales.csv}\\read-only, allowlisted};
-  \node[data] (trace) at (4.6,-3.0) {JSON trace per run\\calls, observations, tokens};
-  \node[data] (eval) at (9.8,-3.0) {Evaluator\\reference answer + constraint checks};
+  \node[box] (llm) at (4.2,0) {LLM (\texttt{qwen3:8b} / \texttt{14b})\\proposes one tool call};
+  \node[box] (val) at (9.3,0) {Schema check\\typed error or dispatch};
+  \coordinate (hub) at (11.7,0);
+  \node[tool] (ins) at (12.2,2.8) {\texttt{inspect\_dataset}\\columns, profile, date range};
+  \node[tool] (run) at (12.2,1.5) {\texttt{run\_analysis}: one pandas op,\\results r1..rn (lineage kept)};
+  \node[tool, draw=red!60!black, thick, dashed] (vr) at (12.2,0.1) {\texttt{validate\_result}\\\textbf{B: issues + suggestions; V: verdict only}};
+  \node[tool] (ch) at (12.2,-1.2) {\texttt{generate\_chart}};
+  \node[tool] (fa) at (12.2,-2.3) {\texttt{final\_answer} (value or refusal)};
+  \node[data] (csv) at (4.2,2.8) {\texttt{synthetic\_sales.csv}\\read-only, allowlisted};
+  \node[data] (trace) at (4.4,-3.2) {JSON trace per run\\calls, observations, tokens};
+  \node[data] (eval) at (10.4,-3.2) {Evaluator\\reference answer + constraint checks};
   \draw[arr] (task) -- (llm);
-  \draw[arr] (llm) -- node[above, font=\scriptsize]{tool call} (val);
-  \foreach \t in {ins,run,vr,ch,fa} \draw[arr] (val.east) -- (\t.west);
-  \draw[arr] (val.south) to[out=-120,in=-60] node[below, font=\scriptsize]{observation or error, + question reminder} (llm.south);
-  \draw[arr] (csv) -- (ins.west);
-  \draw[arr] (csv) -- (run.west);
-  \draw[arr] (csv) -- (vr.west);
+  \draw[arr] (llm) -- node[above, font=\scriptsize, yshift=1pt]{tool call} (val);
+  \draw[thick] (val.east) -- (hub);
+  \foreach \t in {ins,run,vr,ch,fa} \draw[arr] (hub) -- (\t.west);
+  \draw[arr] (val.south) to[out=-110,in=-70] node[below, font=\scriptsize, yshift=-2pt]{observation or error, + question reminder} (llm.south);
+  \draw[arr, dotted] (csv.east) -- node[above, font=\scriptsize]{read by the data tools, never by the model} (ins.west);
   \draw[arr] (llm.south west) -- (trace.north west);
   \draw[arr] (trace) -- (eval);
   \draw[arr] (task.south) |- (eval.west);
@@ -562,10 +546,15 @@ Tasks test-001 to test-036 are the mid-term tasks, listed in \texttt{evaluation/
 question that depends on status ends with ``Status values are compared case-insensitively'' (omitted here).
 
 \footnotesize
-\begin{tabularx}{\textwidth}{l l X r}
+\begin{longtable}{l l p{8.6cm} r}
 \toprule
 Id & Kind & Question & Gold \\
 \midrule
+\endfirsthead
+\toprule
+Id & Kind & Question & Gold \\
+\midrule
+\endhead
 test-037 & missing\_column & What was the average shipping cost per completed order in 2025? & UNANSWERABLE \\
 test-038 & missing\_column & How many distinct orders in 2025 were placed by customers younger than 30? Count only completed order lines. & UNANSWERABLE \\
 test-039 & missing\_column & What was the total discount amount applied to completed order lines in Q4 2025? & UNANSWERABLE \\
@@ -589,7 +578,7 @@ test-056 & novel & How many distinct customers placed completed order lines in 2
 test-057 & missing\_column & What was the average customer rating of completed orders in 2025? & UNANSWERABLE \\
 test-058 & outside\_period & How many distinct orders were completed in Q3 2024 (July to September)? & UNANSWERABLE \\
 \bottomrule
-\end{tabularx}
+\end{longtable}
 \normalsize
 
 \section{Two execution traces}

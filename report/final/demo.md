@@ -45,7 +45,7 @@ What to look at: the question asks about a `payment_method` column that does not
 can only say `CLAIM_NOT_IN_RESULT` (the claimed value does not appear in the result), which steers the agent to a
 value that *is* in the result: *"The most common payment method is 'no comment'"*. RESULT: **✗ FABRICATED**. The
 validator checks that the claim matches the result, not that the result matches the question. This is the main
-negative finding of the report (Section 6.3).
+negative finding of the report (Section 5.3).
 
 ## 4. The report's numbers, re-derived from the saved traces (~10 s, no model needed)
 
@@ -73,5 +73,5 @@ python main.py results --split final;
 python -m evaluation.analyze --split final | head -12'
 ```
 
-Screen recording (macOS: Cmd+Shift+5, record the Terminal window while running the four commands above), saved as
-`report/final/demo.mov` if under 50 MB, otherwise uploaded to Moodle next to the report.
+Screen recording: `report/final/demo.mp4` (2.5 minutes, no audio) shows the same `script` session being run on
+18 December 2026; it was recorded with macOS Cmd+Shift+5, then cropped to the terminal and compressed with ffmpeg.
